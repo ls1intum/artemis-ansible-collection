@@ -2,9 +2,19 @@
 
 Use a disposable installation with the university's planned Artemis configuration and a synthetic course. Record the Artemis version, PostgreSQL major version, database name and owner, the application data mounts, and the UID/GID used by Artemis. Allocate fresh database and storage destinations for a second installation. Isolate it from production DNS, SSO, SMTP, object stores, workers, and external integrations. Use internal test accounts and a build agent dedicated to the rehearsal.
 
+## Grade a submission before the backup
+
+**University installation with administrator passkeys.** Keep passkey enforcement enabled throughout the rehearsal.
+
+1. Use a dedicated rehearsal HTTPS origin with a browser-trusted certificate. Configure Artemis with that origin and use the rehearsal hostname as its WebAuthn relying party ID. Register a rehearsal administrator passkey, obtain Super Admin approval if required, and sign in with the approved passkey. Keep the authenticator available for the restore. [Artemis passkey setup](https://docs.artemis.tum.de/admin/production-setup/security/#passkey-authentication)
+2. As the rehearsal administrator, create a course and assign separate rehearsal accounts as instructor and student. As the instructor, create a programming exercise with automated tests, enable the online editor and release the exercise to the student. [Create a course](https://docs.artemis.tum.de/admin/courses/#creating-courses) · [Create a programming exercise](https://docs.artemis.tum.de/instructor/exercises/programming-exercise/create-an-exercise/)
+3. As the rehearsal student, start the exercise and submit a passing solution in the online editor. Record the course and exercise IDs, the student repository, the graded commit hash and the grade. [Submit and review a programming exercise](https://docs.artemis.tum.de/student/exercises/programming-exercise/)
+
+**Local development trial.** For a disposable trial already configured for password-only administration, run `node supporting_scripts/trial/verify-grading.mjs` from an Artemis checkout containing the [trial grading check](https://github.com/ls1intum/Artemis/tree/develop/supporting_scripts/trial). Use the loopback listener, port and internal test credentials from the trial guide. For a remote disposable trial, use a loopback SSH tunnel. Record the exercise ID, passing commit hash and grade.
+
 ## Create a recovery point
 
-1. From an Artemis checkout containing the [trial grading check](https://github.com/ls1intum/Artemis/tree/develop/supporting_scripts/trial), run `node supporting_scripts/trial/verify-grading.mjs` against the disposable installation. A remote test listener can be reached through a loopback SSH tunnel. Set the port and the internal test administrator credentials as described in the trial guide. Keep the exercise ID and passing commit hash. Add a small course attachment and save its checksum if the installation stores uploaded files.
+1. If the installation stores uploaded files, add a small course attachment and save its checksum.
 2. Drain builds and stop the **rehearsal** application's writers, including workers, before taking the backups. Keep PostgreSQL and storage available. Independently scheduled database and file backups can capture different points in time. Include every configured repository, upload and file-storage path. Back up the deployment inventory, keys and configuration separately. The database dump contains no cluster-wide roles.
 3. Run the installed database backup script with `-d` and the storage backup script with `-s`. Set distinct paths such as `/opt/backup-database.sh` and `/opt/backup-storage.sh` if the roles share a host. Record the resulting dump filename and Borg archive name together. Retain a protected copy of this pair outside the installation, along with access to the Borg repository, passphrase and recovery key. If the installation uses Valkey, capture its state as described below while the writers are still stopped. Restart the source installation after the whole recovery point is secure.
 
@@ -57,6 +67,6 @@ Expect `PONG`. Start the recovered Artemis core and its dedicated worker, and co
 
 ## Prove the course can be taught again
 
-1. Sign in to the recovered instance, open the original course and exercise, and verify the existing grade. If you saved an attachment, download it and compare its checksum.
-2. Point the trial grading check at the **recovered** loopback listener. Run `node supporting_scripts/trial/verify-grading.mjs --exercise-id "$EXERCISE_ID"` with the original exercise ID. The check must obtain a fresh passing grade on the restored repository.
-3. Record the backup pair, recovered exercise ID, previous and new commit hashes, elapsed recovery time, and any manual fixes. Repeat after changing the backup layout or upgrading PostgreSQL. Protect the rehearsal and its backups according to the university's retention policy.
+1. For the browser rehearsal, route the original rehearsal HTTPS origin to the isolated recovery core using rehearsal DNS or a local hosts entry. Preserve its trusted certificate and RP ID. Open a fresh browser session, sign in with the same approved administrator passkey, and confirm you can access the original course. As the same student, open the recorded exercise and check the prior commit and grade. Submit another passing change to the existing student repository. Verify a new automatic result for the **new commit hash**.
+2. For the local development trial, point the grading check at the recovered loopback listener and run `node supporting_scripts/trial/verify-grading.mjs --exercise-id "$EXERCISE_ID"`. Verify the original grade and a fresh passing grade on the restored exercise.
+3. If you saved an attachment, download it from the restored course and compare its checksum. Record the recovery point, exercise ID, both graded commits and results, elapsed recovery time, and any manual fixes. Repeat after changing the backup layout or upgrading PostgreSQL. Protect the rehearsal and its backups according to the university's retention policy.
