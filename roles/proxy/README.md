@@ -19,6 +19,7 @@ To configure the role, you need to set the required variables in your Ansible pl
 - `proxy_worker_connections`: The worker_connections setting for nginx.
 - `proxy_server_names_hash_bucket_size`: The server_names_hash_bucket_size setting for nginx.
 - `proxy_generate_dh_param`: Whether to generate DH parameters.
+- `proxy_tls_groups`: TLS key exchange groups for the application and redirect virtual hosts. Defaults to `secp384r1`.
 - `proxy_send_timeout`: The send timeout for nginx.
 - `proxy_read_timeout`: The read timeout for nginx.
 - `fastcgi_send_timeout`: The send timeout for FastCGI.
@@ -125,6 +126,21 @@ Here is an example playbook:
         fastcgi_send_timeout: "900s"
         fastcgi_read_timeout: "900s"
 ```
+
+## Prefer hybrid TLS key exchange
+
+On nginx linked with OpenSSL 3.5 or newer, set the following group list in the proxy inventory to prefer
+`X25519MLKEM768` for TLS 1.3 connections:
+
+```yaml
+proxy_tls_groups: "X25519MLKEM768/X25519:prime256v1:secp384r1:secp521r1"
+```
+
+The slash gives the hybrid group higher priority. A client that advertises it but sends only a classical key share
+initially will receive a HelloRetryRequest, adding one round trip. Clients that only support the classical groups
+can still connect. The group list can be used with either RSA or ECDSA certificates.
+Check the OpenSSL version used by nginx with `nginx -V` before selecting this profile.
+See the [OpenSSL group selection rules](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/).
 
 ## Restricting access to an IP range
 
