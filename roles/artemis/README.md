@@ -65,6 +65,10 @@ artemis_oidc:
 ```
 You can provide `authorization_uri`, `token_uri`, `user_info_uri`, and `jwk_set_uri` individually. Claim mappings default to standard OIDC claims and can be overridden via `mappings.*`.
 
+On Artemis versions with configurable OIDC ID token verification, set `artemis_oidc.id_token_signature_algorithm` to
+`ES256` when the identity provider signs this client’s ID tokens with a P-256 key. Coordinate the setting with the
+client registration at the provider. Omitting it uses the Artemis default of `RS256`.
+
 Artemis requests the scopes `openid`, `profile` and `email` by default. Set `scopes` to request more, for example the client-specific scope of TUM Login that releases the matriculation number, and map the claim of the same name:
 ```
 artemis_oidc:

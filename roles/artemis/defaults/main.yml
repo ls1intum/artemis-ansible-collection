@@ -239,6 +239,7 @@ artemis_agent_access_max_lifetime_in_days: 90
 #  user_info_uri: ""
 #  jwk_set_uri: ""
 #  scopes: ["openid", "profile", "email"]
+#  id_token_signature_algorithm: "ES256"  # Must match the algorithm registered for this client.
 #  mappings:
 #    username: "preferred_username"
 #    matriculation_number: "matriculation_number"
