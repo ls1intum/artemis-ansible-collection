@@ -1,0 +1,36 @@
+---
+- name: Verify the TLS groups on the application and redirect virtual hosts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/proxy/defaults/main.yml
+  vars:
+    directives: >-
+      {{ lookup('ansible.builtin.template', '../roles/proxy/templates/nginx_proxy.conf.j2').splitlines()
+         | map('trim') | select('match', '^ssl_ecdh_curve ') | list }}
+  tasks:
+    - name: Render example virtual hosts
+      vars:
+        servers:
+          - name: artemis.example.org
+            ssl_certificate_path: /test/cert.pem
+            ssl_certificate_key_path: /test/key.pem
+        redirects:
+          - name: old.example.org
+            ssl_certificate_path: /test/cert.pem
+            ssl_certificate_key_path: /test/key.pem
+            to: https://artemis.example.org
+      block:
+        - name: Verify the default on both virtual hosts
+          ansible.builtin.assert:
+            that:
+              - directives == ['ssl_ecdh_curve secp384r1;', 'ssl_ecdh_curve secp384r1;']
+
+        - name: Verify a hybrid group with classical fallback on both virtual hosts
+          ansible.builtin.assert:
+            that:
+              - directives == [expected, expected]
+          vars:
+            proxy_tls_groups: "X25519MLKEM768/X25519:prime256v1:secp384r1:secp521r1"
+            expected: "ssl_ecdh_curve {{ proxy_tls_groups }};"
