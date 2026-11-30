@@ -23,6 +23,9 @@ jobs:
       - name: Verify the LLM catalog and preset assignments
         run: ansible-playbook -i localhost, tests/artemis-llm.yml
 
+      - name: Verify the systemd WAR rollout on localhost
+        run: python tests/test_war_rollout.py -v
+
   lint:
 
     runs-on: ubuntu-latest

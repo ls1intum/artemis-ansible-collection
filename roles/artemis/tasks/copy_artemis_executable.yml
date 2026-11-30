@@ -49,3 +49,20 @@
     mode: "644"
     force: true
   when: is_release | bool
+
+- name: Hash the staged WAR before backup and installation
+  become: true
+  ansible.builtin.stat:
+    path: "{{ artemis_working_directory }}/artemis.war.new"
+    checksum_algorithm: sha256
+  register: staged_artemis_war
+  when: not ansible_check_mode
+
+- name: Check the staged local WAR checksum
+  ansible.builtin.assert:
+    that: "'sha256:' ~ staged_artemis_war.stat.checksum == artemis_war_checksum"
+    fail_msg: "The staged WAR does not match artemis_war_checksum on {{ inventory_hostname }}"
+  when:
+    - not (is_release | bool)
+    - artemis_war_checksum is defined
+    - not ansible_check_mode
