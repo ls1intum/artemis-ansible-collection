@@ -473,6 +473,10 @@ artemis:
 
   hyperion:
     enabled: {{ artemis_hyperion_enabled | bool | lower }}
+{% if artemis_hyperion_quiz_pool_enabled_on_startup | default(none) is not none %}
+    quiz-pool:
+      enabled-on-startup: {{ artemis_hyperion_quiz_pool_enabled_on_startup | bool | lower }}
+{% endif %}
     exercise-generation:
       enabled: {{ artemis_hyperion_exercise_generation_enabled | bool | lower }}
 {% if artemis_hyperion_agent | length > 0 %}
