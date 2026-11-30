@@ -16,6 +16,9 @@ The deployed Artemis version. Accepted values:
 
 > **YAML quoting:** when recording a 2-segment version in YAML (`group_vars`, `host_vars`, JSON/YAML extra-vars), always quote it: `artemis_version: "9.2"`. Without quotes YAML parses `9.2` as a float, and values like `9.10` silently become `9.1`. The role asserts the value is a string at entry time and fails fast otherwise.
 
+For a systemd release, set `artemis_war_url` to select a role-specific executable.
+Supply its published digest as `artemis_war_checksum` (for example, `sha256:<64 hex digits>`) to verify the download before installing it.
+
 ### Variables that have to be configured for a single node installation:
 
 ```

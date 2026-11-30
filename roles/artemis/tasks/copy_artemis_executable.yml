@@ -24,6 +24,7 @@
     dest: "{{ artemis_working_directory }}/artemis.war.new"
     mode: push
     archive: true
+    checksum: true
     owner: false
     group: false
   when: not (is_release | bool)
@@ -41,6 +42,7 @@
   become: true
   get_url:
     url: "{{ artemis_war_url }}"
+    checksum: "{{ artemis_war_checksum | default(omit) }}"
     dest: "{{ artemis_working_directory }}/artemis.war.new"
     owner: "{{ artemis_deployment_user_name }}"
     group: "{{ artemis_user_group }}"
