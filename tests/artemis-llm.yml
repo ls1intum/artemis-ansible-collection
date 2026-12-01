@@ -191,3 +191,51 @@
   tasks:
     - name: Include the LLM checks of the role
       ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+
+- name: Verify that unsupported LLM preset APIs stop the role
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    use_docker: false
+    artemis_version: "10.9"
+    # Ignored on non-Docker (WAR) hosts, so a 10.8 Docker build version must not bypass the 10.9 check.
+    artemis_build_version: "10.8"
+    artemis_llm:
+      endpoints:
+        logos: { base-url: https://logos.example.org/v1 }
+      presets:
+        large: { endpoint: logos, model: gpt-6.1-terra, api: responses }
+        legacy: { endpoint: logos, model: gpt-5.6-terra, api: chat-completions }
+        embed: { endpoint: logos, model: Qwen/Qwen3-Embedding-8B, api: embeddings }
+  tasks:
+    - name: Run the LLM checks
+      block:
+        - name: Include the LLM checks of the role
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: The unsupported LLM preset API did not stop the role
+      rescue:
+        - name: Verify that the check of unsupported LLM preset APIs stopped the role for legacy
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Check that every LLM preset uses a supported API'
+              - ansible_failed_result.results | selectattr('failed', 'defined') | selectattr('failed') | map(attribute='item') | list == ['legacy']
+
+- name: Verify that chat-completions is still allowed when pinned to Artemis 10.8
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    use_docker: false
+    artemis_version: "10.8"
+    artemis_llm:
+      endpoints:
+        logos: { base-url: https://logos.example.org/v1 }
+      presets:
+        legacy: { endpoint: logos, model: gpt-5.6-terra, api: chat-completions }
+        embed: { endpoint: logos, model: Qwen/Qwen3-Embedding-8B, api: embeddings }
+  tasks:
+    - name: Include the LLM checks of the role
+      ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml

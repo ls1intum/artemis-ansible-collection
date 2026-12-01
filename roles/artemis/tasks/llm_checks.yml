@@ -27,3 +27,22 @@
   when:
     - use_docker | bool
     - "'custom-headers' in artemis_llm.endpoints[item]"
+
+# Artemis 10.9 removed chat-completions from LlmProperties.Api; only responses and embeddings are valid on 10.9 and later.
+# Deployments explicitly pinned to Artemis 10.8 still support chat-completions.
+- name: Check that every LLM preset uses a supported API
+  ansible.builtin.fail:
+    msg: >-
+      The LLM preset {{ item }} sets api '{{ artemis_llm.presets[item].api | default('') }}', which is not supported for this
+      Artemis version (allowed: {{ artemis_allowed_llm_apis | join(', ') }}; chat-completions was removed in Artemis 10.9).
+  vars:
+    artemis_effective_version: >-
+      {{ (artemis_build_version | default(artemis_version | default('', true), true)
+          if (use_docker | default(false) | bool)
+          else artemis_version | default('', true)) | string }}
+    artemis_allowed_llm_apis: >-
+      {{ ['responses', 'chat-completions', 'embeddings']
+         if (artemis_effective_version is match('^v?10\.8(\.|-|$)'))
+         else ['responses', 'embeddings'] }}
+  loop: "{{ ((artemis_llm | default({}, true)).presets | default({}, true)).keys() | list }}"
+  when: (artemis_llm.presets[item].api | default('')) not in artemis_allowed_llm_apis
