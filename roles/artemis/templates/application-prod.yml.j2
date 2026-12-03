@@ -381,6 +381,10 @@ artemis:
   atlas:
     enabled: {{ atlas.enabled | lower }}
 
+{% if atlas.agent is defined and atlas.agent.enabled_on_startup is defined %}
+    agent:
+      enabled-on-startup: {{ atlas.agent.enabled_on_startup | lower }}
+{% endif %}
 {% if atlas.atlasllm is defined and atlas.atlasllm.enabled is defined %}
     atlasllm:
       enabled: {{ atlas.atlasllm.enabled | lower }}

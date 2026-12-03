@@ -167,6 +167,22 @@ athena:
   secret: "athena_secret"
 ```
 
+To set the **Atlas Agent** toggle whenever a core node starts, configure `atlas.agent.enabled_on_startup` on every
+core node. Both native and Docker deployments accept `true` and `false`. Administrators can still change the
+toggle at runtime. If you omit the setting, Artemis keeps its stored value and defaults to off in an empty store.
+
+```yaml
+atlas:
+  enabled: true
+  atlasllm:
+    enabled: true
+  agent:
+    enabled_on_startup: true
+```
+
+The agent also needs configured LLM presets. Automatic updates require a course opt-in and a scheduling node.
+See the [Atlas Agent setup guide](https://docs.artemis.tum.de/admin/artemis-intelligence#enable-the-atlas-agent).
+
 LLM configuration:
 
 Artemis reads all language model settings from one catalog under `artemis.llm` (endpoints and presets) and from preset
