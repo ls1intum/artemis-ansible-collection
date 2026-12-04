@@ -229,6 +229,19 @@ of older versions (`spring_ai`, `artemis_llm_cost`, `deimos.llm` and the Weaviat
 and `gpu_api_key`) are no longer rendered, and the role stops if one of them is still set. On Docker hosts the role also stops
 if an endpoint sets `custom-headers`, because environment variable names cannot carry the exact header names.
 
+Course Home AI welcomes are off by default. To enable them on core nodes with an Artemis release that supports mode-specific presets, set:
+
+```yaml
+artemis_course_home_ai_enabled: true
+artemis_llm_assignments:
+  course-home.ai.local-llm-preset: welcomelocal
+  course-home.ai.cloud-llm-preset: welcomecloud
+```
+
+Define at least one assigned chat preset in `artemis_llm.presets`. Use approved local inference for the local preset and
+external inference for the cloud preset. Students receive a template welcome if their chosen mode lacks a preset. See the
+[Course Home AI documentation](https://docs.artemis.tum.de/admin/course-home-ai/).
+
 Set `artemis_hyperion_quiz_pool_enabled_on_startup` to `true` or `false` in the inventory to apply that value
 whenever a core node starts. Administrators can change the Smart Quizzes toggle at runtime. If you omit the
 variable, Artemis uses the value retained in Redis or Valkey. It starts off when the store has no value,
