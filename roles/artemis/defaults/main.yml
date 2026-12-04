@@ -426,6 +426,8 @@ artemis_local_llm_deployment_enabled: false
 ##############################################################################
 #atlas:
 #  enabled:
+#  agent:
+#    enabled_on_startup: true  # Optional boolean applied to the Atlas Agent toggle on each core startup.
 #  atlasllm:
 #    enabled:
 
