@@ -447,6 +447,8 @@ artemis_local_llm_deployment_enabled: false
 ##############################################################################
 # Sets artemis.hyperion.enabled; its models are the hyperion.llm-presets.* assignments.
 artemis_hyperion_enabled: false
+# Optional startup default for the Smart Quizzes feature toggle.
+# artemis_hyperion_quiz_pool_enabled_on_startup: false
 # All exercise-writing nodes need the generation mutation guard when this is true.
 artemis_hyperion_exercise_generation_enabled: false
 # Generation coordinators enable worker coordination themselves; set true only for another workload.

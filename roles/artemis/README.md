@@ -217,6 +217,11 @@ of older versions (`spring_ai`, `artemis_llm_cost`, `deimos.llm` and the Weaviat
 and `gpu_api_key`) are no longer rendered, and the role stops if one of them is still set. On Docker hosts the role also stops
 if an endpoint sets `custom-headers`, because environment variable names cannot carry the exact header names.
 
+Set `artemis_hyperion_quiz_pool_enabled_on_startup` to `true` or `false` in the inventory to apply that value
+whenever a core node starts. Administrators can change the Smart Quizzes toggle at runtime. If you omit the
+variable, Artemis uses the value retained in Redis or Valkey. It starts off when the store has no value,
+including after a restart with the in-memory Local provider.
+
 Iris configuration:
 ```
 iris:
