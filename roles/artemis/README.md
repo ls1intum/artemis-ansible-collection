@@ -74,6 +74,10 @@ artemis_oidc:
 ```
 You can provide `authorization_uri`, `token_uri`, `user_info_uri`, and `jwk_set_uri` individually. Claim mappings default to standard OIDC claims and can be overridden via `mappings.*`.
 
+On Artemis versions with configurable OIDC ID token verification, set `artemis_oidc.id_token_signature_algorithm` to
+`ES256` when the identity provider signs this client’s ID tokens with a P-256 key. Coordinate the setting with the
+client registration at the provider. Omitting it uses the Artemis default of `RS256`.
+
 Artemis requests the scopes `openid`, `profile` and `email` by default. Set `scopes` to request more, for example the client-specific scope of TUM Login that releases the matriculation number, and map the claim of the same name:
 ```
 artemis_oidc:
@@ -176,6 +180,22 @@ athena:
   secret: "athena_secret"
 ```
 
+To set the **Atlas Agent** toggle whenever a core node starts, configure `atlas.agent.enabled_on_startup` on every
+core node. Both native and Docker deployments accept `true` and `false`. Administrators can still change the
+toggle at runtime. If you omit the setting, Artemis keeps its stored value and defaults to off in an empty store.
+
+```yaml
+atlas:
+  enabled: true
+  atlasllm:
+    enabled: true
+  agent:
+    enabled_on_startup: true
+```
+
+The agent also needs configured LLM presets. Automatic updates require a course opt-in and a scheduling node.
+See the [Atlas Agent setup guide](https://docs.artemis.tum.de/admin/artemis-intelligence#enable-the-atlas-agent).
+
 LLM configuration:
 
 Artemis reads all language model settings from one catalog under `artemis.llm` (endpoints and presets) and from preset
@@ -205,6 +225,11 @@ index). Names of endpoints and presets use only lowercase letters and digits. Th
 of older versions (`spring_ai`, `artemis_llm_cost`, `deimos.llm` and the Weaviate `open_ai_embedding_model`, `open_ai_base_url`
 and `gpu_api_key`) are no longer rendered, and the role stops if one of them is still set. On Docker hosts the role also stops
 if an endpoint sets `custom-headers`, because environment variable names cannot carry the exact header names.
+
+Set `artemis_hyperion_quiz_pool_enabled_on_startup` to `true` or `false` in the inventory to apply that value
+whenever a core node starts. Administrators can change the Smart Quizzes toggle at runtime. If you omit the
+variable, Artemis uses the value retained in Redis or Valkey. It starts off when the store has no value,
+including after a restart with the in-memory Local provider.
 
 Iris configuration:
 ```
@@ -237,6 +262,27 @@ lti:
 ```
 
 **Security note:** While `lti.trust_external_lti_systems` defaults to `false`, it should only be set to `true` if you are sure to trust LTI consumers to use Artemis as an LTI provider and allow users to authenticate to Artemis from within the LTI consumer; otherwise, this might lead to unsafe configurations.
+
+### Exercise sharing
+
+Omitting the `sharing` block leaves exercise sharing off by default. An existing block with
+`url`, `apikey`, and `actionname` enables sharing. You can also set `enabled: true` explicitly.
+
+```yaml
+sharing:
+  enabled: true
+  url: "https://exchange.example.org"
+  apikey: "{{ vault_sharing_api_key }}"
+  actionname: "Export to Artemis"
+```
+
+Set `sharing.enabled` to `false` to disable sharing. The role writes only the disabled flag
+to the native and Docker configurations, even when the inventory still contains connection details.
+
+```yaml
+sharing:
+  enabled: false
+```
 
 ### Additional Variables for multi node installations
 

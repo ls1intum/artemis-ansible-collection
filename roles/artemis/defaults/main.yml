@@ -146,6 +146,10 @@ artemis_max_direct_memory_mb: 512
 # JVM outgrows its machine without ever reporting a heap problem.
 artemis_max_metaspace_mb: 512
 
+# Further JVM options for the Docker deployment, appended to _JAVA_OPTIONS in artemis.env. The Base64 intrinsics stay
+# off as long as the deployed images can run on a JDK older than 25.0.5.1; set this to an empty string afterwards.
+artemis_docker_extra_java_options: "-XX:-UseBASE64Intrinsics"
+
 # netty samples buffer allocations to detect leaks, and each sample allocates a Throwable to capture where the buffer
 # came from. On a node under exam load that is pure overhead: one 2000-student benchmark run recorded 179,032 of these
 # records. Set to "simple" (netty's own default) or "paranoid" when actually hunting a buffer leak.
@@ -177,6 +181,12 @@ artemis_database_max_pool_size: 30
 # Statements pgjdbc keeps parsed per connection. Artemis issues 368 distinct ones, so the driver's default of 256
 # evicts constantly and it re-parses on every miss.
 artemis_database_prep_stmt_cache_size: 400
+
+# statement_timeout of the connection that runs the Liquibase migrations, for example 30min. Empty keeps the migrations on the connection of the
+# application, with the timeout of the database. Set it where the database has a statement_timeout that is shorter than the longest migration
+# needs, because a migration can run one statement for minutes on a large table. A number is milliseconds; 0 removes the limit for the migrations.
+# It only applies to PostgreSQL and needs a restart of the core nodes, which run the migrations when they start.
+artemis_database_liquibase_statement_timeout: ""
 
 artemis_database_host: localhost
 artemis_database_port: 5432 # The port that the database is reachable on (Postgres default: 5432)
@@ -241,6 +251,7 @@ artemis_agent_access_max_lifetime_in_days: 90
 #  user_info_uri: ""
 #  jwk_set_uri: ""
 #  scopes: ["openid", "profile", "email"]
+#  id_token_signature_algorithm: "ES256"  # Must match the algorithm registered for this client.
 #  mappings:
 #    username: "preferred_username"
 #    matriculation_number: "matriculation_number"
@@ -428,6 +439,8 @@ artemis_local_llm_deployment_enabled: false
 ##############################################################################
 #atlas:
 #  enabled:
+#  agent:
+#    enabled_on_startup: true  # Optional boolean applied to the Atlas Agent toggle on each core startup.
 #  atlasllm:
 #    enabled:
 
@@ -436,6 +449,8 @@ artemis_local_llm_deployment_enabled: false
 ##############################################################################
 # Sets artemis.hyperion.enabled; its models are the hyperion.llm-presets.* assignments.
 artemis_hyperion_enabled: false
+# Optional startup default for the Smart Quizzes feature toggle.
+# artemis_hyperion_quiz_pool_enabled_on_startup: false
 # All exercise-writing nodes need the generation mutation guard when this is true.
 artemis_hyperion_exercise_generation_enabled: false
 # Generation coordinators enable worker coordination themselves; set true only for another workload.
@@ -505,6 +520,7 @@ artemis_internal_ip_allowlist: []
 # Sharing Configuration
 ##############################################################################
 #sharing:
+#  enabled: true  # Set to false to disable sharing and omit the connection details.
 #  url: "https://dev-exchange.codeability-austria.uibk.ac.at/"
 #  apikey: ""
 #  actionname: "Export to Artemis@testInstance"
