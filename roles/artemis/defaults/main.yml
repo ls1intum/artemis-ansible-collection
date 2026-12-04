@@ -107,6 +107,8 @@ artemis_plagiarism_checks_plagiarism_results_limit: 100
 
 artemis_ssh_key_path: /opt/keys
 artemis_build_version: "{{ artemis_version }}"
+# Optional release for version-dependent checks when artemis_version is a local WAR path or a branch tag, e.g. "10.8".
+#artemis_release_version: "10.8"
 artemis_war_url: "https://github.com/ls1intum/Artemis/releases/download/{{ artemis_version }}/Artemis.war"
 
 artemis_branch: develop

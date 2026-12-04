@@ -28,6 +28,14 @@ to the primary’s direct `/management/info` URL.
 Set `artemis_primary_health_url` to the primary’s direct readiness URL when using HTTPS, a separate management port or a custom context path. If this check or the primary restart fails, the other nodes stay stopped for recovery.
 Retrying the same WAR preserves the previous executable in `artemis.war.old`.
 
+### `artemis_release_version`
+
+Optional. The Artemis release that is deployed, used only to validate version-dependent settings. The role derives it from
+the release tag in `artemis_version`, or from the Docker tag `artemis_build_version` on Docker hosts. A local WAR path or a
+branch tag carries no release, so the role then assumes Artemis 10.9 or later. Set `artemis_release_version: "10.8"` to
+deploy Artemis 10.8 from such a source with `api: chat-completions` presets. Artemis 10.9 removed `chat-completions`, so the
+role rejects it on 10.9 and later; use `api: responses` for chat models.
+
 ### Variables that have to be configured for a single node installation:
 
 ```
