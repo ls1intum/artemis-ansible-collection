@@ -1,0 +1,15 @@
+---
+- name: Check that there is a preshared key for every pair of hosts
+  vars:
+    wireguard_missing_preshared_keys: >-
+      {%- set missing = [] -%}
+      {%- for peer in wireguard_hostgroup if peer != inventory_hostname -%}
+      {%- set pair = [inventory_hostname, peer] | sort(case_sensitive=true) | join('|') -%}
+      {%- if pair not in wireguard_preshared_keys -%}{%- set _ = missing.append(pair) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ missing | to_json }}
+  ansible.builtin.assert:
+    that: wireguard_missing_preshared_keys | from_json | length == 0
+    fail_msg: "wireguard_preshared_keys has no key for the pairs {{ wireguard_missing_preshared_keys | from_json }}"
+    quiet: true
+  when: wireguard_preshared_keys | length > 0

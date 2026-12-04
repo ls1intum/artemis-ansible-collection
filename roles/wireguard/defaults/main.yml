@@ -4,3 +4,10 @@ ansible_managed: "Ansible managed: Do not make changes here - they will be overw
 wireguard_hostgroup: "{{ groups.yourgroup }}"
 
 wireguard_port: 51820
+
+# Preshared keys (symmetric, 32 bytes as base64) that protect the handshakes of the tunnels against a quantum computer.
+# One key for every pair of hosts, in a dictionary whose keys are the two inventory hostnames in ascending byte order
+# (upper case before lower case), joined with "|", for example "artemis-agent01|artemis-node01". The role needs the key
+# of every pair of the group and fails if one is missing. Empty (the default) renders no preshared keys and a wg0.conf
+# that is identical to before. Generate the keys with host_var_gen.py and keep them in a vault, see README.md.
+wireguard_preshared_keys: {}

@@ -11,11 +11,16 @@
   when:
     - wireguard_host_ipv6_address is undefined or wireguard_host_ipv6_address is none
 
+- include_tasks: check_preshared_keys.yml
+
+# wg0.conf always contains the private key. It is only restricted to the owner when preshared keys are set, so that
+# nothing changes for installations that do not use them.
 - name: Copy wg0.conf
   template:
     src: wireguard_wg0.conf.j2
     dest: /etc/wireguard/wg0.conf
-    mode: "644"
+    mode: "{{ '0600' if wireguard_preshared_keys | length > 0 else '644' }}"
+  no_log: "{{ wireguard_preshared_keys | length > 0 }}"
   notify: Apply wireguard configuration
 
 - name: Enable wg0 service

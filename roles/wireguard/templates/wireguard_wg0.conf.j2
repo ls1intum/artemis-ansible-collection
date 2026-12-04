@@ -13,4 +13,7 @@ PrivateKey = {{ wireguard_privkey }}
 PublicKey = {{ hostvars['%s' | format(peer)].wireguard_pubkey }}
 Endpoint = [{{ hostvars['%s' | format(peer)].wireguard_host_ipv6_address }}]:{{ wireguard_port }}
 AllowedIPs = {{ hostvars['%s' | format(peer)].wireguard_interface_address }}/128
+{% if wireguard_preshared_keys | length > 0 and peer != inventory_hostname %}
+PresharedKey = {{ wireguard_preshared_keys[[inventory_hostname, peer] | sort(case_sensitive=true) | join('|')] }}
+{% endif %}
 {% endfor %}
