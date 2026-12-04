@@ -42,6 +42,9 @@
     fail_msg: Supply the artemis_llm catalog of core (endpoints and presets) to the worker; its API keys belong in Ansible Vault.
   no_log: true
 
+- name: Check the API of the worker's LLM presets
+  ansible.builtin.include_tasks: llm_checks.yml
+
 - name: Check the shared Redis connection
   ansible.builtin.assert:
     that:

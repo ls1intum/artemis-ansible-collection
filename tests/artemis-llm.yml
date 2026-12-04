@@ -214,3 +214,164 @@
   tasks:
     - name: Include the LLM checks of the role
       ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+
+# Artemis 10.9 removed chat-completions. Each case runs the checks of the role against one version source.
+- name: Verify the version dependent LLM API checks
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    artemis_llm:
+      endpoints:
+        logos: { base-url: https://logos.example.org/v1 }
+      presets:
+        large: { endpoint: logos, model: gpt-6.1-terra, api: responses }
+        legacy: { endpoint: logos, model: gpt-5.6-terra, api: chat-completions }
+        embed: { endpoint: logos, model: Qwen/Qwen3-Embedding-8B, api: embeddings }
+    # Literal copies: a task variable named artemis_llm cannot refer to the play variable of the same name.
+    artemis_llm_without_api:
+      endpoints:
+        logos: { base-url: https://logos.example.org/v1 }
+      presets:
+        noapi: { endpoint: logos, model: gpt-6.1-terra }
+    artemis_llm_without_legacy:
+      endpoints:
+        logos: { base-url: https://logos.example.org/v1 }
+      presets:
+        large: { endpoint: logos, model: gpt-6.1-terra, api: responses }
+        embed: { endpoint: logos, model: Qwen/Qwen3-Embedding-8B, api: embeddings }
+  tasks:
+    - name: Reject chat-completions on a release tag of Artemis 10.9
+      block:
+        - name: Include the LLM checks of the role
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+          vars: { use_docker: false, artemis_version: "10.9" }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: chat-completions on Artemis 10.9 did not stop the role
+      rescue:
+        - name: Verify that only the legacy preset stopped the role
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Check that every LLM preset uses a supported API'
+              - ansible_failed_result.results | selectattr('failed', 'defined') | selectattr('failed') | map(attribute='item') | list == ['legacy']
+
+    - name: Ignore a Docker build version of 10.8 on a WAR host
+      block:
+        - name: Include the LLM checks of the role
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+          vars: { use_docker: false, artemis_version: "10.9", artemis_build_version: "10.8" }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: A Docker build version bypassed the check on a WAR host
+      rescue:
+        - name: Verify that the check stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Check that every LLM preset uses a supported API'
+
+    - name: Use the Docker build version on a Docker host
+      block:
+        - name: Include the LLM checks of the role
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+          vars: { use_docker: true, artemis_version: "10.8", artemis_build_version: "10.9.1" }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: A Docker build of Artemis 10.9.1 did not stop the role
+      rescue:
+        - name: Verify that the check stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Check that every LLM preset uses a supported API'
+
+    - name: Reject chat-completions on a local WAR path without a release
+      block:
+        - name: Include the LLM checks of the role
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+          vars: { use_docker: false, artemis_version: /srv/releases/Artemis-10.8.0.war }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: A WAR path without a release did not stop the role
+      rescue:
+        - name: Verify that the message names the override
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Check that every LLM preset uses a supported API'
+              - "'artemis_release_version' in (ansible_failed_result.results | selectattr('failed', 'defined') | selectattr('failed') | first).msg"
+
+    - name: Reject a preset without api
+      block:
+        - name: Include the LLM checks of the role
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+          vars: { use_docker: false, artemis_version: "10.8", artemis_llm: "{{ artemis_llm_without_api }}" }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: A preset without api did not stop the role
+      rescue:
+        - name: Verify that the check stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Check that every LLM preset uses a supported API'
+
+    - name: Allow chat-completions on a release tag of Artemis 10.8
+      ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+      vars: { use_docker: false, artemis_version: "10.8" }
+
+    - name: Allow chat-completions on a 3-segment Docker tag of Artemis 10.8
+      ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+      vars: { use_docker: true, artemis_version: "10.8.2" }
+
+    - name: Allow chat-completions on a local WAR path with the release set
+      ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+      vars: { use_docker: false, artemis_version: /srv/releases/Artemis.war, artemis_release_version: "10.8" }
+
+    - name: Allow presets that need no chat-completions on Artemis 10.9
+      ansible.builtin.include_tasks: ../roles/artemis/tasks/llm_checks.yml
+      vars: { use_docker: false, artemis_version: "10.9", artemis_llm: "{{ artemis_llm_without_legacy }}" }
+
+- name: Verify the LLM API checks of the AI worker
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ai_worker_llm:
+      endpoints:
+        logos: { base-url: https://logos.example.org/v1 }
+      presets:
+        large: { endpoint: logos, model: gpt-6.1-terra, api: responses }
+        legacy: { endpoint: logos, model: gpt-5.6-terra, api: chat-completions }
+  tasks:
+    - name: Reject chat-completions with an image of Artemis 10.9
+      block:
+        - name: Include the LLM checks of the worker
+          ansible.builtin.include_tasks: ../roles/ai_worker/tasks/llm_checks.yml
+          vars: { ai_worker_image: "ghcr.io/ls1intum/artemis:10.9.0" }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: chat-completions on a worker of Artemis 10.9 did not stop the role
+      rescue:
+        - name: Verify that only the legacy preset stopped the role
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Check that every LLM preset of the worker uses a supported API'
+              - ansible_failed_result.results | selectattr('failed', 'defined') | selectattr('failed') | map(attribute='item') | list == ['legacy']
+
+    - name: Reject chat-completions with an image pinned by digest
+      block:
+        - name: Include the LLM checks of the worker
+          ansible.builtin.include_tasks: ../roles/ai_worker/tasks/llm_checks.yml
+          vars: { ai_worker_image: "ghcr.io/ls1intum/artemis@sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+        - name: Fail because the check did not stop the role
+          ansible.builtin.fail:
+            msg: A digest-pinned image without a release did not stop the role
+      rescue:
+        - name: Verify that the check stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Check that every LLM preset of the worker uses a supported API'
+
+    - name: Allow chat-completions with an image of Artemis 10.8
+      ansible.builtin.include_tasks: ../roles/ai_worker/tasks/llm_checks.yml
+      vars: { ai_worker_image: "ghcr.io/ls1intum/artemis:10.8.1" }
+
+    - name: Allow chat-completions with a digest-pinned image and the release set
+      ansible.builtin.include_tasks: ../roles/ai_worker/tasks/llm_checks.yml
+      vars:
+        ai_worker_image: "ghcr.io/ls1intum/artemis@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        artemis_release_version: "10.8"
