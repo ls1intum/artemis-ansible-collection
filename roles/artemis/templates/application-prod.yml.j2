@@ -187,6 +187,9 @@ artemis:
 {% if artemis_oidc is defined and artemis_oidc.enabled | default(false) %}
     oidc:
       enabled: true
+{% if artemis_oidc.id_token_signature_algorithm is defined %}
+      id-token-signature-algorithm: {{ artemis_oidc.id_token_signature_algorithm | to_json }}
+{% endif %}
       mappings:
         username: {{ (artemis_oidc.mappings | default({})).username | default('preferred_username') | to_json }}
         matriculation-number: {{ (artemis_oidc.mappings | default({})).matriculation_number | default('matriculation_number') | to_json }}

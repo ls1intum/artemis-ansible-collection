@@ -24,6 +24,8 @@ jobs:
         run: ansible-playbook -i localhost, tests/artemis-build-log-storage.yml
       - name: Verify the LLM catalog and preset assignments
         run: ansible-playbook -i localhost, tests/artemis-llm.yml
+      - name: Verify OIDC ID token signature configuration
+        run: ansible-playbook -i localhost, tests/artemis-oidc-signatures.yml
 
   lint:
 
