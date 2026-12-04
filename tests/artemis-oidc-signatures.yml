@@ -1,0 +1,44 @@
+---
+- name: Verify the OIDC ID token signature algorithm in both deployment formats
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/artemis/defaults/main.yml
+  vars:
+    artemis_computed_is_core_node: true
+    artemis_operator_name: Example operator
+    artemis_operator_admin_name: Example administrator
+    artemis_university_name: Example university
+    continuous_integration:
+      localci:
+        is_core_node: true
+        is_build_agent: false
+    is_multinode_install: true
+    oidc_client:
+      enabled: true
+      client_id: example
+      client_secret: example
+    config: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-prod.yml.j2') | from_yaml }}"
+    env_lines: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/artemis.env.j2').splitlines() }}"
+    env_name: ARTEMIS_USERMANAGEMENT_OIDC_IDTOKENSIGNATUREALGORITHM
+  tasks:
+    - name: Verify that an existing inventory leaves the application default in effect
+      ansible.builtin.assert:
+        that:
+          - "'id-token-signature-algorithm' not in config.artemis['user-management'].oidc"
+          - env_lines | select('match', '^' ~ env_name ~ '=') | list | length == 0
+      vars:
+        artemis_oidc: "{{ oidc_client }}"
+
+    - name: Verify an explicitly configured algorithm
+      ansible.builtin.assert:
+        that:
+          - config.artemis['user-management'].oidc.get('id-token-signature-algorithm') == item
+          - >-
+            env_name ~ "='" ~ item ~ "'" in env_lines
+      vars:
+        artemis_oidc: "{{ oidc_client | combine({'id_token_signature_algorithm': item}) }}"
+      loop:
+        - ES256
+        - RS256

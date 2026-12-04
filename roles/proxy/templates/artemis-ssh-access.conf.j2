@@ -2,10 +2,12 @@
 
 # Who may open a git ssh connection to the Artemis nodes through this proxy.
 #
-# Empty unless proxy_allowed_ranges is set, in which case ssh is restricted to the same ranges as HTTP -
-# otherwise restricted access mode would still leave clones, pushes and fetches open to everyone on 7921.
-# A raw TCP connection has nowhere to show a maintenance page, so a client outside the ranges simply has
-# its connection closed.
+# Empty unless proxy_blocked_ranges or proxy_allowed_ranges is set, in which case ssh follows the same
+# rules as HTTP. The first matching rule wins, so blocked ranges come first.
+# A raw TCP connection has nowhere to show a maintenance page, so a rejected client has its connection closed.
+{% for blocked_range in proxy_blocked_ranges %}
+deny {{ blocked_range }};
+{% endfor %}
 {% for allowed_range in proxy_allowed_ranges %}
 allow {{ allowed_range }};
 {% endfor %}
