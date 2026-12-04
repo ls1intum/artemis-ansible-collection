@@ -471,6 +471,13 @@ artemis_hyperion_agent: {}
 artemis_hyperion_generation: {}
 
 ##############################################################################
+# Course Home AI
+##############################################################################
+# Welcomes are opt-in on core nodes. Assign course-home.ai.local-llm-preset and/or
+# course-home.ai.cloud-llm-preset in artemis_llm_assignments when enabled.
+artemis_course_home_ai_enabled: false
+
+##############################################################################
 # LLM catalog and preset assignments
 ##############################################################################
 # Artemis' own keys below artemis.llm, see https://docs.artemis.tum.de/admin/llm-configuration.
