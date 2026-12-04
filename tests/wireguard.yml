@@ -1,0 +1,103 @@
+---
+- name: Create the hosts of an example tunnel
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Add three hosts that are connected to each other
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: wireguard_example
+        ansible_connection: local
+        wireguard_interface_address: "fcfe:0:0:0:0:0:a:{{ item.id }}"
+        wireguard_host_ipv6_address: "2001:db8::{{ item.id }}"
+        wireguard_pubkey: "PUBLICKEY{{ item.id }}="
+        wireguard_privkey: "PRIVATEKEY{{ item.id }}="
+      loop:
+        - { name: artemis-node01, id: 1 }
+        - { name: artemis-agent01, id: 2 }
+        - { name: artemis-proxy, id: 3 }
+
+- name: Verify the configuration that is rendered without and with preshared keys
+  hosts: wireguard_example
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/wireguard/defaults/main.yml
+  vars:
+    template: ../roles/wireguard/templates/wireguard_wg0.conf.j2
+    preshared_keys:
+      artemis-agent01|artemis-node01: KEY-agent01-node01=
+      artemis-agent01|artemis-proxy: KEY-agent01-proxy=
+      artemis-node01|artemis-proxy: KEY-node01-proxy=
+  tasks:
+    # The defaults of the role are loaded above, and a variable from a file wins over a play variable, a fact does not.
+    - name: Connect the hosts to each other
+      ansible.builtin.set_fact:
+        wireguard_hostgroup: "{{ groups.wireguard_example }}"
+
+    - name: Verify that no preshared keys render the configuration of before
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.template', template) == lookup('ansible.builtin.template', 'fixtures/wireguard_wg0.conf.j2')
+          - "'PresharedKey' not in lookup('ansible.builtin.template', template)"
+
+    - name: Verify that every peer except the host itself gets the key of its pair
+      vars:
+        wireguard_preshared_keys: "{{ preshared_keys }}"
+        rendered: "{{ lookup('ansible.builtin.template', template) }}"
+        keys: "{{ rendered.splitlines() | select('match', '^PresharedKey = ') | map('regex_replace', '^PresharedKey = ', '') | sort | list }}"
+        expected: >-
+          {{ preshared_keys | dict2items | selectattr('key', 'search', '(^|[|])' ~ inventory_hostname ~ '([|]|$)')
+             | map(attribute='value') | sort | list }}
+      ansible.builtin.assert:
+        that:
+          - rendered.count('[Peer]') == 3
+          - keys == expected
+          - keys | length == 2
+          - rendered | regex_findall('PresharedKey') | length == 2
+
+    - name: Render the configuration with preshared keys for the symmetry check
+      ansible.builtin.set_fact:
+        rendered_conf: "{{ lookup('ansible.builtin.template', template) }}"
+      vars:
+        wireguard_preshared_keys: "{{ preshared_keys }}"
+
+    - name: Verify that a missing pair is reported by name
+      when: inventory_hostname == 'artemis-node01'
+      block:
+        - name: Check a dictionary without the pair of the node and the proxy
+          ansible.builtin.include_tasks: ../roles/wireguard/tasks/check_preshared_keys.yml
+          vars:
+            wireguard_preshared_keys: "{{ preshared_keys | dict2items | rejectattr('key', 'eq', 'artemis-node01|artemis-proxy') | items2dict }}"
+        - name: Fail if the check did not fail
+          ansible.builtin.fail:
+            msg: A missing preshared key was not reported
+      rescue:
+        - name: Verify the message names the pair
+          ansible.builtin.assert:
+            that:
+              - "'artemis-node01|artemis-proxy' in ansible_failed_result.msg"
+              - "'artemis-agent01' not in ansible_failed_result.msg"
+
+    - name: Verify that the check passes with all pairs and with no keys
+      ansible.builtin.include_tasks: ../roles/wireguard/tasks/check_preshared_keys.yml
+      vars:
+        wireguard_preshared_keys: "{{ item }}"
+      loop:
+        - "{{ preshared_keys }}"
+        - {}
+
+- name: Verify that both ends of a tunnel use the same key
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Compare the key that each host renders for the other
+      vars:
+        left: "{{ hostvars['artemis-node01'].rendered_conf }}"
+        right: "{{ hostvars['artemis-proxy'].rendered_conf }}"
+      ansible.builtin.assert:
+        that:
+          - left | regex_findall('# artemis-proxy\n(?:.*\n){3}PresharedKey = (.*)') | first == 'KEY-node01-proxy='
+          - right | regex_findall('# artemis-node01\n(?:.*\n){3}PresharedKey = (.*)') | first == 'KEY-node01-proxy='

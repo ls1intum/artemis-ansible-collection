@@ -5,10 +5,12 @@
 # unchanged peers keep running. It sets what `wg` itself knows: ListenPort, PrivateKey, and every peer with its key,
 # endpoint, AllowedIPs and PresharedKey. It does NOT apply the keys that only wg-quick understands: Address, DNS, MTU,
 # Table, PreUp, PostUp, PreDown, PostDown and SaveConfig (`wg-quick strip` removes them). wg-quick also adds one route per
-# AllowedIPs entry only when it brings the interface up.
+# AllowedIPs entry only when it brings the interface up, and `wg syncconf` does not remove the preshared key of a peer
+# that has none in the file.
 # Therefore this handler
 #   - starts the tunnel when the interface does not exist yet (first install),
 #   - restarts it when the interface address in wg0.conf is not the one on the interface (the one case that needs it),
+#   - removes the preshared keys of peers that have none in the file,
 #   - adds the routes of peers that are new since the interface came up. Routes of removed peers stay until the next
 #     restart; they lead into the interface without a peer and drop the traffic, as the peer is gone anyway.
 - name: Apply wireguard configuration
@@ -28,6 +30,15 @@
         exit 0
       fi
       wg syncconf wg0 <(wg-quick strip wg0)
+      # wg syncconf leaves the preshared key of a peer unchanged when the file has none for it (checked: removing the
+      # variable alone keeps the keys on the interface). Remove them, otherwise the running tunnel and the file differ
+      # and the next restart of one host breaks its tunnels.
+      with_key=$(wg-quick strip wg0 | awk '/^\[Peer\]/ { key = "" } /^PublicKey/ { key = $3 } /^PresharedKey/ { print key }')
+      wg show wg0 preshared-keys | while read -r peer key; do
+        if [ "${key}" != "(none)" ] && ! grep -qxF "${peer}" <<< "${with_key}"; then
+          wg set wg0 peer "${peer}" preshared-key /dev/null
+        fi
+      done
       wg show wg0 allowed-ips | awk '{ for (i = 2; i <= NF; i++) if ($i != "(none)") print $i }' | while read -r network; do
         ip route replace "${network}" dev wg0
       done
