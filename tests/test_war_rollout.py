@@ -72,6 +72,7 @@ class WarRolloutTest(unittest.TestCase):
         *,
         release=False,
         release_version="10.9",
+        universal_rollback=False,
         wrong_digest=False,
         fail_primary=False,
         download=True,
@@ -109,6 +110,8 @@ class WarRolloutTest(unittest.TestCase):
             "restart_artemis": True,
             "download_artemis_application": download,
         }
+        if universal_rollback:
+            variables["artemis_universal_rollback"] = True
         if custom_health_path:
             variables["artemis_primary_health_url"] = self.url + "/custom/ready"
         play = {
@@ -237,6 +240,22 @@ class WarRolloutTest(unittest.TestCase):
         self.assertEqual(
             self.events.read_text().splitlines()[-2:],
             ["primary info available", "agent restarted"],
+        )
+
+    def test_unversioned_universal_rollback_uses_legacy_endpoint(self):
+        run = self.deploy(universal_rollback=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertEqual(
+            self.events.read_text().splitlines()[-2:],
+            ["primary info available", "agent restarted"],
+        )
+
+    def test_modern_tagged_universal_rollback_waits_for_readiness(self):
+        run = self.deploy(release=True, universal_rollback=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertEqual(
+            self.events.read_text().splitlines()[-2:],
+            ["primary healthy", "agent restarted"],
         )
 
     def test_restart_without_download(self):
