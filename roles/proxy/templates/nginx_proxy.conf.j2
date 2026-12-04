@@ -24,6 +24,26 @@ map $http_upgrade $connection_upgrade {
 # Remove nginx version from HTTP response
 server_tokens off;
 
+{% if proxy_blocked_ranges | length > 0 %}
+# Blocked networks (1 = drop the connection), checked before the restricted access mode below.
+geo $artemis_blocked {
+    default 0;
+{% for blocked_range in proxy_blocked_ranges %}
+    {{ blocked_range }} 1;
+{% endfor %}
+}
+
+{% endif %}
+{% if proxy_blocked_users | length > 0 %}
+# Blocked HTTP user names from the Basic Authorization header (1 = drop the connection).
+map $remote_user $artemis_blocked_user {
+    default 0;
+{% for blocked_user in proxy_blocked_users %}
+    {{ blocked_user }} 1;
+{% endfor %}
+}
+
+{% endif %}
 {% if proxy_allowed_ranges | length > 0 %}
 # Restricted access mode (1 = may use Artemis, 0 = gets the maintenance page). Set proxy_allowed_ranges
 # to keep an instance reachable from the university VPN or a campus range only, e.g. while an exam is
@@ -119,6 +139,18 @@ server {
     listen [::]:80 default_server;
     server_name _;
 
+{% if proxy_blocked_ranges | length > 0 %}
+    if ($artemis_blocked) {
+        return 444;
+    }
+
+{% endif %}
+{% if proxy_blocked_users | length > 0 %}
+    if ($artemis_blocked_user) {
+        return 444;
+    }
+
+{% endif %}
     return 308 https://$host$request_uri;
 }
 
@@ -156,6 +188,22 @@ server {
     client_max_body_size 10m;
     client_body_buffer_size 1m;
 
+{% if proxy_blocked_ranges | length > 0 or proxy_blocked_users | length > 0 %}
+    # Blocked clients: close the connection without a response (444). Not `deny`, because that runs in
+    # the access phase, after locations that answer with `return` (/mailto, /favicon.ico) have replied.
+{% endif %}
+{% if proxy_blocked_ranges | length > 0 %}
+    if ($artemis_blocked) {
+        return 444;
+    }
+
+{% endif %}
+{% if proxy_blocked_users | length > 0 %}
+    if ($artemis_blocked_user) {
+        return 444;
+    }
+
+{% endif %}
 {% if proxy_allowed_ranges | length > 0 %}
     # Restricted access mode: only clients from proxy_allowed_ranges reach the Artemis nodes, everyone
     # else is answered with the maintenance page below.
@@ -498,6 +546,21 @@ server {
     client_max_body_size 10m;
     client_body_buffer_size 1m;
 
+{% if proxy_blocked_ranges | length > 0 or proxy_blocked_users | length > 0 %}
+    # Blocked clients, as in the server blocks above.
+{% endif %}
+{% if proxy_blocked_ranges | length > 0 %}
+    if ($artemis_blocked) {
+        return 444;
+    }
+
+{% endif %}
+{% if proxy_blocked_users | length > 0 %}
+    if ($artemis_blocked_user) {
+        return 444;
+    }
+
+{% endif %}
     location / {
         return 308 {{ redirect.to }};
     }
