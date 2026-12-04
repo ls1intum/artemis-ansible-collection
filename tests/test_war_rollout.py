@@ -34,7 +34,11 @@ class WarRolloutTest(unittest.TestCase):
                     with case.events.open("a") as events:
                         events.write("load balancer healthy\n")
                     data = b"{}"
-                elif self.path in ("/management/info", "/custom/management/info"):
+                elif self.path == "/management/info":
+                    with case.events.open("a") as events:
+                        events.write("primary info available\n")
+                    data = b"{}"
+                elif self.path in ("/management/health/readiness", "/custom/ready"):
                     with case.events.open("a") as events:
                         if case.primary_ready:
                             events.write("primary healthy\n")
@@ -67,6 +71,7 @@ class WarRolloutTest(unittest.TestCase):
         self,
         *,
         release=False,
+        release_version="10.9",
         wrong_digest=False,
         fail_primary=False,
         download=True,
@@ -77,7 +82,9 @@ class WarRolloutTest(unittest.TestCase):
             directory = self.root / host
             hosts[host] = {
                 "artemis_working_directory": str(directory),
-                "artemis_version": "10.9" if release else str(directory / "source.war"),
+                "artemis_version": (
+                    release_version if release else str(directory / "source.war")
+                ),
                 "artemis_war_url": self.url + "/" + host,
             }
             # Standalone deployments can omit the digest. The inventory wrapper supplies it for each verified artifact.
@@ -103,9 +110,7 @@ class WarRolloutTest(unittest.TestCase):
             "download_artemis_application": download,
         }
         if custom_health_path:
-            variables["artemis_primary_health_url"] = (
-                self.url + "/custom/management/info"
-            )
+            variables["artemis_primary_health_url"] = self.url + "/custom/ready"
         play = {
             "name": "Exercise the systemd rollout locally",
             "hosts": "all",
@@ -174,6 +179,7 @@ class WarRolloutTest(unittest.TestCase):
             directory = self.root / host
             (directory / "artemis.war.new").write_bytes(b"x" * len(data))
             shutil.copystat(directory / "source.war", directory / "artemis.war.new")
+        self.primary_ready = False
         run = self.deploy()
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assertEqual(
@@ -182,6 +188,7 @@ class WarRolloutTest(unittest.TestCase):
                 "agent stopped",
                 "primary stopped",
                 "primary restarted",
+                "primary unavailable",
                 "primary healthy",
                 "agent restarted",
             ],
@@ -223,6 +230,14 @@ class WarRolloutTest(unittest.TestCase):
             self.assertEqual(
                 (self.root / host / "artemis.war.old").read_bytes(), b"previous"
             )
+
+    def test_old_release_rollback_uses_its_public_endpoint(self):
+        run = self.deploy(release=True, release_version="9.2")
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertEqual(
+            self.events.read_text().splitlines()[-2:],
+            ["primary info available", "agent restarted"],
+        )
 
     def test_restart_without_download(self):
         run = self.deploy(download=False)
