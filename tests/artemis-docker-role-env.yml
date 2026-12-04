@@ -1,0 +1,102 @@
+---
+- name: Verify the Docker environment files for role-specific images
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_become: false
+    artemis_user_name: "{{ lookup('pipe', 'id -un') }}"
+    artemis_user_group: "{{ lookup('pipe', 'id -gn') }}"
+    artemis_working_directory: "{{ test_directory.path }}"
+    use_docker: true
+    is_multinode_install: true
+    artemis_node_count: 2
+    artemis_spring_profile_env: prod,custom,aiworker
+    artemis_maven_mirror_url: https://mirror.example.org
+    artemis_email: support@example.org
+    artemis_jhipster_jwt: fixture-jwt
+    artemis_operator_name: Example operator
+    artemis_operator_admin_name: Example administrator
+    artemis_university_name: Example university
+    version_control:
+      localvc:
+        url: https://artemis.example.org
+        build_agent_use_ssh: true
+        ssh_url: ssh://git@artemis.example.org
+    continuous_integration:
+      localci:
+        is_core_node: true
+        is_build_agent: true
+        concurrent_build_size: 2
+    common_profiles: prod,custom,core,localvc,localci,docker
+    primary_profiles: prod,custom,core,localvc,localci,scheduling,docker
+  tasks:
+    - name: Create the fixture directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: test_directory
+
+    - name: Exercise fresh deployment and configuration updates
+      block:
+        - name: Render a single-node Jenkins configuration
+          ansible.builtin.include_role:
+            name: artemis
+            tasks_from: docker_role_env
+          vars:
+            is_multinode_install: false
+            continuous_integration:
+              jenkins: {}
+
+        - name: Verify the single-node core keeps its installation profiles
+          ansible.builtin.assert:
+            that:
+              - lookup('file', test_directory.path ~ '/artemis.env.core.env') == "SPRING_PROFILES_ACTIVE='prod,custom,core,localvc,jenkins,docker'"
+              - (test_directory.path ~ '/artemis.env.runner.env') is not file
+              - (test_directory.path ~ '/node1.env.core.env') is not file
+
+        - name: Render fresh LocalCI environment files
+          ansible.builtin.include_role:
+            name: artemis
+            tasks_from: docker_role_env
+            public: true
+
+        - name: Verify the exact worker settings and per-node core profiles
+          vars:
+            combined_lines: "{{ lookup('template', '../roles/artemis/templates/artemis.env.j2').splitlines() }}"
+            expected_runner:
+              - "ARTEMIS_VERSIONCONTROL_BUILDAGENTUSESSH='true'"
+              - "ARTEMIS_VERSIONCONTROL_SSHTEMPLATECLONEURL='ssh://git@artemis.example.org'"
+              - "ARTEMIS_CONTINUOUSINTEGRATION_SPECIFYCONCURRENTBUILDS='true'"
+              - "ARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE='2'"
+              - "ARTEMIS_PROGRAMMING_MAVENCENTRALMIRRORURL='{{ artemis_maven_mirror_url }}'"
+              - "ARTEMIS_GIT_NAME='artemis'"
+              - "ARTEMIS_GIT_EMAIL='support@example.org'"
+            runner_lines: "{{ lookup('file', test_directory.path ~ '/artemis.env.runner.env').splitlines() }}"
+          ansible.builtin.assert:
+            that:
+              - runner_lines | sort == expected_runner | sort
+              - runner_lines | difference(combined_lines) | length == 0
+              - >-
+                "JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64SECRET='fixture-jwt'" in combined_lines
+              - lookup('file', test_directory.path ~ '/artemis.env.core.env') == "SPRING_PROFILES_ACTIVE='" ~ common_profiles ~ "'"
+              - lookup('file', test_directory.path ~ '/node1.env.core.env') == "SPRING_PROFILES_ACTIVE='" ~ primary_profiles ~ "'"
+              - lookup('file', test_directory.path ~ '/node2.env.core.env') == "SPRING_PROFILES_ACTIVE='" ~ common_profiles ~ "'"
+
+        - name: Update the runner configuration
+          ansible.builtin.include_role:
+            name: artemis
+            tasks_from: docker_role_env
+          vars:
+            artemis_email: changed@example.org
+
+        - name: Verify the updated worker file
+          ansible.builtin.assert:
+            that:
+              - >-
+                "ARTEMIS_GIT_EMAIL='changed@example.org'" in
+                lookup('file', test_directory.path ~ '/artemis.env.runner.env').splitlines()
+      always:
+        - name: Remove the fixture directory
+          ansible.builtin.file:
+            path: "{{ test_directory.path }}"
+            state: absent
