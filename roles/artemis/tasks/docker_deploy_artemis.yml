@@ -71,6 +71,10 @@
     mode: "660"
   notify: restart docker artemis
 
+- name: Render configuration for the role-specific Docker images
+  ansible.builtin.import_tasks: docker_role_env.yml
+  notify: restart docker artemis
+
 - name: Copy database.env to artemis directory
   become: true
   template:

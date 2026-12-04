@@ -7,6 +7,14 @@ is_multinode_install: false
 
 artemis_server_url: https://artemis.tum.de
 artemis_server_port: 8080
+# The systemd rollout probes this endpoint on node 1 before restarting the other nodes.
+# Artemis 9.3 made the readiness probe public. Earlier releases expose only the general health and info endpoints.
+artemis_primary_health_url: >-
+  http://127.0.0.1:{{ artemis_server_port }}/management/{{
+  'info' if artemis_version is string and
+  ((artemis_version is match('^[0-9]+[.][0-9]+([.][0-9]+)?$') and artemis_version is version('9.3', '<'))
+  or (artemis_version is abs and artemis_universal_rollback | default(false) | bool))
+  else 'health/readiness' }}
 
 use_docker: false
 artemis_node_count: 1

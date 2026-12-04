@@ -37,6 +37,13 @@ jobs:
       - name: Verify OIDC ID token signature configuration
         run: ansible-playbook -i localhost, tests/artemis-oidc-signatures.yml
 
+      - name: Verify role-specific Docker environment files
+        env:
+          ANSIBLE_ROLES_PATH: ./roles
+        run: ansible-playbook -i localhost, tests/artemis-docker-role-env.yml
+      - name: Verify the systemd WAR rollout on localhost
+        run: python tests/test_war_rollout.py -v
+
   lint:
 
     runs-on: ubuntu-latest

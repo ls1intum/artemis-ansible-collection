@@ -16,6 +16,18 @@ The deployed Artemis version. Accepted values:
 
 > **YAML quoting:** when recording a 2-segment version in YAML (`group_vars`, `host_vars`, JSON/YAML extra-vars), always quote it: `artemis_version: "9.2"`. Without quotes YAML parses `9.2` as a float, and values like `9.10` silently become `9.1`. The role asserts the value is a string at entry time and fails fast otherwise.
 
+For a systemd release, set `artemis_war_url` to select a role-specific executable.
+Supply `artemis_war_checksum` as `sha256:<64 hex digits>` for a release download or a local CI artifact.
+The role verifies the staged WAR on the target before stopping services. Run cluster upgrades in one play batch
+using the default linear strategy so every node can finish staging and backup before shutdown.
+After restarting node 1, the role waits for HTTP 200 from `http://127.0.0.1:<artemis_server_port>/management/health/readiness`
+on that host. Release tags before 9.3 use `/management/info` because those releases require authentication for readiness.
+For a local universal WAR of unknown version, the inventory wrapper selects `/management/info` when
+`artemis_universal_rollback` is enabled. For other local WARs from before 9.3, set `artemis_primary_health_url`
+to the primary’s direct `/management/info` URL.
+Set `artemis_primary_health_url` to the primary’s direct readiness URL when using HTTPS, a separate management port or a custom context path. If this check or the primary restart fails, the other nodes stay stopped for recovery.
+Retrying the same WAR preserves the previous executable in `artemis.war.old`.
+
 ### Variables that have to be configured for a single node installation:
 
 ```
