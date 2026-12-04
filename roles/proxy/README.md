@@ -24,6 +24,8 @@ To configure the role, you need to set the required variables in your Ansible pl
 - `fastcgi_send_timeout`: The send timeout for FastCGI.
 - `fastcgi_read_timeout`: The read timeout for FastCGI.
 - `proxy_allowed_ranges`: Restricts Artemis to clients from the listed IP ranges; everyone else gets the maintenance page. Empty by default, which serves everyone. See [Restricting access to an IP range](#restricting-access-to-an-ip-range).
+- `proxy_blocked_ranges`: Networks that are shut out entirely; their connections are closed without a response. Empty by default. See [Blocking a network](#blocking-a-network).
+- `proxy_blocked_users`: HTTP user names that are shut out the same way. Empty by default. See [Blocking a network](#blocking-a-network).
 
 Default variables can be found in the `defaults/main.yml` file.
 
@@ -125,6 +127,34 @@ Here is an example playbook:
         fastcgi_send_timeout: "900s"
         fastcgi_read_timeout: "900s"
 ```
+
+## Blocking a network
+
+`proxy_blocked_ranges` shuts out a network that is attacking the instance (e.g. credential stuffing or a flood).
+Requests from the listed ranges are answered with nginx's `444`, which closes the connection without a response.
+
+```yaml
+proxy_blocked_ranges:
+  - "198.51.100.0/24"
+  - "2001:db8::/32"
+```
+
+`proxy_blocked_users` does the same for the user name in a request's Basic `Authorization` header, which nginx parses
+even though the proxy never asks for credentials. This keeps blocking traffic for a retired account after it moves to
+a new address.
+
+```yaml
+proxy_blocked_users:
+  - "retired_service_account"
+```
+
+A few things worth knowing:
+
+- **The check runs before the restricted access mode** and is independent of it: a range stays blocked even if it is
+  also listed in `proxy_allowed_ranges`.
+- **It covers every server block**, including the plain HTTP redirect and the redirect-only hostnames.
+- **Git over SSH is blocked too** for `proxy_blocked_ranges`. `proxy_blocked_users` has no effect there.
+- **The match is on the real TCP peer, not `X-Forwarded-For`** - see the note under restricted access mode below.
 
 ## Restricting access to an IP range
 
