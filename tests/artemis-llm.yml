@@ -25,7 +25,7 @@
             - { model: gpt-6.1-terra, input: 1.0, output: 5.0 }
       presets:
         large: { endpoint: logos, model: gpt-6.1-terra, api: responses, reasoning-effort: medium }
-        welcomecloud: { endpoint: logos, model: cloud-model, api: chat-completions }
+        welcomecloud: { endpoint: logos, model: cloud-model, api: responses }
         embed: { endpoint: logos, model: Qwen/Qwen3-Embedding-8B, api: embeddings }
     artemis_llm_assignments:
       hyperion.llm-presets.default: large
