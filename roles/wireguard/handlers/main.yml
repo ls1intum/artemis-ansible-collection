@@ -1,5 +1,33 @@
 ---
-- name: Restart wireguard
-  service:
-    name: wg-quick@wg0.service
-    state: restarted
+# Applies a changed wg0.conf without taking the tunnel down.
+#
+# `wg syncconf` compares the file with the running interface and changes only what differs, so the sessions of all
+# unchanged peers keep running. It sets what `wg` itself knows: ListenPort, PrivateKey, and every peer with its key,
+# endpoint, AllowedIPs and PresharedKey. It does NOT apply the keys that only wg-quick understands: Address, DNS, MTU,
+# Table, PreUp, PostUp, PreDown, PostDown and SaveConfig (`wg-quick strip` removes them). wg-quick also adds one route per
+# AllowedIPs entry only when it brings the interface up.
+# Therefore this handler
+#   - starts the tunnel when the interface does not exist yet (first install),
+#   - restarts it when the interface address in wg0.conf is not the one on the interface (the one case that needs it),
+#   - adds the routes of peers that are new since the interface came up. Routes of removed peers stay until the next
+#     restart; they lead into the interface without a peer and drop the traffic, as the peer is gone anyway.
+- name: Apply wireguard configuration
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      if ! ip link show dev wg0 > /dev/null 2>&1; then
+        systemctl restart wg-quick@wg0.service
+        exit 0
+      fi
+      # ip prints the compressed form of the address, the variable may use any notation.
+      address=$(python3 -c 'import ipaddress, sys; print(ipaddress.ip_address(sys.argv[1]).compressed)' '{{ wireguard_interface_address }}')
+      addresses=$(ip -o addr show dev wg0)
+      if ! grep -qF " ${address}/128 " <<< "${addresses}"; then
+        systemctl restart wg-quick@wg0.service
+        exit 0
+      fi
+      wg syncconf wg0 <(wg-quick strip wg0)
+      wg show wg0 allowed-ips | awk '{ for (i = 2; i <= NF; i++) if ($i != "(none)") print $i }' | while read -r network; do
+        ip route replace "${network}" dev wg0
+      done
