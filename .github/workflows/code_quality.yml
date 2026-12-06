@@ -18,6 +18,8 @@ jobs:
           cache: pip
       - name: Install test dependencies
         run: python -m pip install -r requirements.txt
+      - name: Verify proxy TLS groups
+        run: ansible-playbook -i localhost, tests/proxy-tls-groups.yml
       - name: Verify the Atlas Agent startup setting
         run: ansible-playbook -i localhost, tests/artemis-atlas-agent.yml
       - name: Verify build log storage configuration

@@ -52,6 +52,7 @@ proxy_worker_connections: 20000
 proxy_server_names_hash_bucket_size: 256
 
 proxy_generate_dh_param: true
+proxy_tls_groups: secp384r1
 
 proxy_send_timeout: "900s"
 proxy_read_timeout: "900s"
