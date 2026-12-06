@@ -67,6 +67,12 @@
     state: present
   notify: Restart nginx
 
+- name: Apply the shutdown timeout and the access log format in nginx.conf
+  include_tasks:
+    file: nginx_conf_settings.yml
+    apply:
+      become: true
+
 - name: Adjust worker_connections in nginx.conf
   become: true
   lineinfile:

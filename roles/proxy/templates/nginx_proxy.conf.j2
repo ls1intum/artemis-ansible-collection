@@ -168,10 +168,10 @@ server {
     server_name {{ server.name }};
     ssl_certificate     {{ server.ssl_certificate_path }};
     ssl_certificate_key {{ server.ssl_certificate_key_path }};
-    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_protocols       {{ proxy_tls_protocols }};
     {% if proxy_generate_dh_param|bool == true %}ssl_dhparam /etc/nginx/dhparam.pem;{% endif %}
     ssl_prefer_server_ciphers   on;
-    ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384:ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256';
+    ssl_ciphers '{{ proxy_tls_ciphers }}';
     ssl_ecdh_curve {{ proxy_tls_groups }};
     ssl_session_timeout  10m;
     ssl_session_cache shared:SSL:10m;
@@ -526,10 +526,10 @@ server {
     server_name {{ redirect.name }};
     ssl_certificate     {{ redirect.ssl_certificate_path }};
     ssl_certificate_key {{ redirect.ssl_certificate_key_path }};
-    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_protocols       {{ proxy_tls_protocols }};
     {% if proxy_generate_dh_param|bool == true %}ssl_dhparam /etc/nginx/dhparam.pem;{% endif %}
     ssl_prefer_server_ciphers   on;
-    ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384:ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256';
+    ssl_ciphers '{{ proxy_tls_ciphers }}';
     ssl_ecdh_curve {{ proxy_tls_groups }};
     ssl_session_timeout  10m;
     ssl_session_cache shared:SSL:10m;
