@@ -16,6 +16,23 @@
             | map('regex_replace', '^', 'weaviate.') | list) }}
   when: artemis_old_llm_variables | length > 0
 
+- name: Validate Course Home AI settings on core nodes
+  ansible.builtin.assert:
+    that:
+      - course_home_presets | length > 0
+      - course_home_presets | difference((artemis_llm | default({}, true)).get('presets', {}).keys() | list) | length == 0
+    fail_msg: >-
+      Assign an existing chat preset to course-home.ai.local-llm-preset or course-home.ai.cloud-llm-preset
+      in artemis_llm_assignments before enabling Course Home AI.
+  vars:
+    course_home_assignments: "{{ artemis_llm_assignments | default({}, true) }}"
+    course_home_presets: >-
+      {{ [course_home_assignments.get('course-home.ai.local-llm-preset'), course_home_assignments.get('course-home.ai.cloud-llm-preset')]
+         | select('string') | reject('equalto', '') | list }}
+  when:
+    - artemis_course_home_ai_enabled | default(false) | bool
+    - artemis_computed_is_core_node | bool
+
 # Environment variable names lose the dashes and the case of map keys, so a header such as X-Api-Key would reach
 # Artemis as xapikey.
 - name: Check that no LLM endpoint sets custom headers on Docker hosts
@@ -27,3 +44,26 @@
   when:
     - use_docker | bool
     - "'custom-headers' in artemis_llm.endpoints[item]"
+
+# Artemis 10.9 removed chat-completions from LlmProperties.Api; only responses and embeddings are valid on 10.9 and later.
+# Deployments of Artemis 10.8 still support chat-completions. The release comes from artemis_release_version when set,
+# otherwise from the Docker tag (artemis_build_version) or the release tag in artemis_version. A local WAR path or a
+# branch tag carries no release, so it is treated as 10.9 or later unless artemis_release_version says otherwise.
+- name: Check that every LLM preset uses a supported API
+  ansible.builtin.fail:
+    msg: >-
+      The LLM preset {{ item }} sets api '{{ artemis_llm.presets[item].api | default('', true) }}', which is not supported for
+      Artemis version '{{ artemis_effective_version }}' (allowed: {{ artemis_allowed_llm_apis | join(', ') }}). Artemis 10.9 removed
+      chat-completions. If this deployment is Artemis 10.8 from a local WAR or a non-release tag, set artemis_release_version: "10.8".
+  vars:
+    artemis_effective_version: >-
+      {{ (artemis_release_version | default('', true)
+          or (artemis_build_version | default(artemis_version | default('', true), true)
+              if (use_docker | default(false) | bool)
+              else artemis_version | default('', true))) | string }}
+    artemis_allowed_llm_apis: >-
+      {{ ['responses', 'chat-completions', 'embeddings']
+         if (artemis_effective_version is match('^v?10\.8(\.|-|$)'))
+         else ['responses', 'embeddings'] }}
+  loop: "{{ ((artemis_llm | default({}, true)).presets | default({}, true)).keys() | list }}"
+  when: (artemis_llm.presets[item].api | default('', true)) not in artemis_allowed_llm_apis

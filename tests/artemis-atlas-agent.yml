@@ -1,0 +1,44 @@
+---
+- name: Verify the Atlas Agent startup setting
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/artemis/defaults/main.yml
+  vars:
+    artemis_computed_is_core_node: true
+    artemis_operator_name: Example operator
+    artemis_operator_admin_name: Example administrator
+    artemis_university_name: Example university
+    continuous_integration:
+      localci:
+        is_core_node: true
+        is_build_agent: false
+    is_multinode_install: true
+    config: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-prod.yml.j2') | from_yaml }}"
+    env_lines: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/artemis.env.j2').splitlines() }}"
+    env_key: ARTEMIS_ATLAS_AGENT_ENABLEDONSTARTUP
+  tasks:
+    - name: Omit the setting when only the Atlas module is configured
+      ansible.builtin.assert:
+        that:
+          - config.artemis.atlas.enabled is true
+          - config.artemis.atlas.agent is not defined
+          - env_lines | select('match', '^' + env_key + '=') | list | length == 0
+      vars:
+        atlas:
+          enabled: true
+
+    - name: Render the configured boolean in both deployment modes
+      ansible.builtin.assert:
+        that:
+          - config.artemis.atlas.agent['enabled-on-startup'] is sameas item
+          - "env_key + \"='\" + (item | lower) + \"'\" in env_lines"
+      vars:
+        atlas:
+          enabled: true
+          agent:
+            enabled_on_startup: "{{ item }}"
+      loop:
+        - true
+        - false

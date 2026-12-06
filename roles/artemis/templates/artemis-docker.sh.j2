@@ -58,7 +58,7 @@ function update_artemis_checkout {
             echo "Failed to fetch branch '$pr_branch' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
             return 1
         fi
-        if ! git -C "$ARTEMIS_REPO_DIR" checkout --detach "origin/$pr_branch"; then
+        if ! git -C "$ARTEMIS_REPO_DIR" checkout --force --detach "origin/$pr_branch"; then
             echo "Failed to checkout branch '$pr_branch' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
             return 1
         fi

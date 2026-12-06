@@ -1,0 +1,20 @@
+---
+# The worker runs the same Artemis release as core, and Artemis 10.9 removed chat-completions from the LLM presets.
+# The release comes from artemis_release_version when set, otherwise from the tag of ai_worker_image. An image pinned
+# by digest carries no tag, so it is treated as 10.9 or later unless artemis_release_version says otherwise.
+- name: Check that every LLM preset of the worker uses a supported API
+  ansible.builtin.fail:
+    msg: >-
+      The LLM preset {{ item }} sets api '{{ ai_worker_llm.presets[item].api | default('', true) }}', which is not supported for
+      Artemis version '{{ ai_worker_effective_version }}' (allowed: {{ ai_worker_allowed_llm_apis | join(', ') }}). Artemis 10.9 removed
+      chat-completions. If the worker image is Artemis 10.8 without a release tag, set artemis_release_version: "10.8".
+  vars:
+    ai_worker_effective_version: >-
+      {{ artemis_release_version | default('', true)
+         or (ai_worker_image | regex_replace('^[^@]*:([^:/@]+)$', '\1') if ai_worker_image is match('^[^@]*:[^:/@]+$') else '') }}
+    ai_worker_allowed_llm_apis: >-
+      {{ ['responses', 'chat-completions', 'embeddings']
+         if (ai_worker_effective_version is match('^v?10\.8(\.|-|$)'))
+         else ['responses', 'embeddings'] }}
+  loop: "{{ (ai_worker_llm.presets | default({}, true)).keys() | list }}"
+  when: (ai_worker_llm.presets[item].api | default('', true)) not in ai_worker_allowed_llm_apis

@@ -1,109 +1,89 @@
 ---
-- include_tasks: copy_artemis_executable.yml
-  when:
-    - download_artemis_application | bool
-    - node_id is defined
-    - node_id == 1
+# The update playbooks run all nodes together with Ansible's linear strategy.
+# A failed transfer or primary startup must stop the rollout on every host.
+- name: Roll out the systemd services in cluster order
+  any_errors_fatal: true
+  block:
+    - name: Stage each node's executable before stopping any service
+      ansible.builtin.include_tasks: copy_artemis_executable.yml
+      when: download_artemis_application | bool
 
-- name: Stop Artemis
-  become: true
-  service:
-    name: artemis
-    state: stopped
-  when: node_id is undefined or not (node_id == 1)
+    - name: Check for an installed Artemis WAR
+      become: true
+      ansible.builtin.stat:
+        path: "{{ artemis_working_directory }}/artemis.war"
+        checksum_algorithm: sha256
+      register: artemis_war_stat
+      when: download_artemis_application | bool
 
-- name: Stop Artemis on node 1
-  become: true
-  service:
-    name: artemis
-    state: stopped
-  when:
-    - node_id is defined
-    - node_id == 1
+    - name: Back up the installed WAR before stopping any service
+      become: true
+      ansible.builtin.copy:
+        src: "{{ artemis_working_directory }}/artemis.war"
+        remote_src: true
+        dest: "{{ artemis_working_directory }}/artemis.war.old"
+        # A retried rollout may already have installed the new WAR. Keep the previous release on disk.
+        force: "{{ artemis_war_stat.stat.checksum != staged_artemis_war.stat.checksum }}"
+        owner: "{{ artemis_deployment_user_name }}"
+        group: "{{ artemis_user_group }}"
+        mode: "644"
+      when:
+        - download_artemis_application | bool
+        - not ansible_check_mode
+        - artemis_war_stat.stat.exists
 
-- name: Check that the Artemis.war exists
-  become: true
-  stat:
-    path: "{{ artemis_working_directory }}/artemis.war"
-  register: artemis_war_stat
-  when:
-    - download_artemis_application | bool
+    - name: Stop Artemis on the other nodes
+      become: true
+      ansible.builtin.service:
+        name: artemis
+        state: stopped
+      when: node_id is undefined or node_id != 1
 
-- name: Copy Artemis.war to Artemis.war.old
-  become: true
-  copy:
-    src: "{{ artemis_working_directory }}/artemis.war"
-    remote_src: true
-    dest: "{{ artemis_working_directory }}/artemis.war.old"
-    owner: "{{ artemis_deployment_user_name }}"
-    group: "{{ artemis_user_group }}"
-    mode: "644"
-  when:
-    - download_artemis_application | bool
-    - not ansible_check_mode
-    - artemis_war_stat.stat.exists
+    - name: Stop Artemis on node 1
+      become: true
+      ansible.builtin.service:
+        name: artemis
+        state: stopped
+      when: node_id is defined and node_id == 1
 
-- name: Copy Artemis.war.new to Artemis.war on node 1
-  become: true
-  copy:
-    src: "{{ artemis_working_directory }}/artemis.war.new"
-    remote_src: true
-    dest: "{{ artemis_working_directory }}/artemis.war"
-    owner: "{{ artemis_user_name }}"
-    group: "{{ artemis_user_group }}"
-    mode: "644"
-  when:
-    - download_artemis_application | bool
-    - not ansible_check_mode
-    - node_id is defined
-    - node_id == 1
+    - name: Install each node's staged WAR
+      become: true
+      ansible.builtin.copy:
+        src: "{{ artemis_working_directory }}/artemis.war.new"
+        remote_src: true
+        dest: "{{ artemis_working_directory }}/artemis.war"
+        owner: "{{ artemis_user_name }}"
+        group: "{{ artemis_user_group }}"
+        mode: "644"
+      when:
+        - download_artemis_application | bool
+        - not ansible_check_mode
 
-- name: Start artemis on node 1
-  become: true
-  service:
-    name: artemis
-    state: restarted
-  when:
-    - node_id is defined
-    - node_id == 1
+    - name: Restart Artemis on node 1
+      become: true
+      ansible.builtin.service:
+        name: artemis
+        state: restarted
+      when: node_id is defined and node_id == 1
 
-- include_tasks: copy_artemis_executable.yml
-  when:
-    - download_artemis_application | bool
-    - node_id is undefined or not (node_id == 1)
+    - name: Wait for Artemis on node 1
+      ansible.builtin.uri:
+        url: "{{ artemis_primary_health_url }}"
+        use_proxy: false
+        follow_redirects: none
+        status_code: 200
+      register: result
+      until: result.status == 200
+      retries: 120
+      delay: 5
+      when:
+        - node_id is defined and node_id == 1
+        - not ansible_check_mode
+      throttle: 1
 
-- name: Copy Artemis.war.new to Artemis.war
-  become: true
-  copy:
-    src: "{{ artemis_working_directory }}/artemis.war.new"
-    remote_src: true
-    dest: "{{ artemis_working_directory }}/artemis.war"
-    owner: "{{ artemis_user_name }}"
-    group: "{{ artemis_user_group }}"
-    mode: "644"
-  when:
-    - download_artemis_application | bool
-    - not ansible_check_mode
-    - node_id is undefined or not (node_id == 1)
-
-- name: Wait for Artemis to come up
-  uri:
-    url: "{{ artemis_server_url ~ ('/' if not artemis_server_url.endswith('/') else '') ~ 'management/info' }}"
-    status_code: 200
-  register: result
-  until: result.status == 200
-  retries: 120
-  delay: 5
-  when:
-    - node_id is defined
-    - node_id == 1
-    - not ansible_check_mode
-  throttle: 1
-
-- name: Start artemis on other nodes
-  become: true
-  service:
-    name: artemis
-    state: restarted
-  when:
-    - node_id is undefined or not (node_id == 1)
+    - name: Restart Artemis on the other nodes
+      become: true
+      ansible.builtin.service:
+        name: artemis
+        state: restarted
+      when: node_id is undefined or node_id != 1

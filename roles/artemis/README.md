@@ -16,6 +16,26 @@ The deployed Artemis version. Accepted values:
 
 > **YAML quoting:** when recording a 2-segment version in YAML (`group_vars`, `host_vars`, JSON/YAML extra-vars), always quote it: `artemis_version: "9.2"`. Without quotes YAML parses `9.2` as a float, and values like `9.10` silently become `9.1`. The role asserts the value is a string at entry time and fails fast otherwise.
 
+For a systemd release, set `artemis_war_url` to select a role-specific executable.
+Supply `artemis_war_checksum` as `sha256:<64 hex digits>` for a release download or a local CI artifact.
+The role verifies the staged WAR on the target before stopping services. Run cluster upgrades in one play batch
+using the default linear strategy so every node can finish staging and backup before shutdown.
+After restarting node 1, the role waits for HTTP 200 from `http://127.0.0.1:<artemis_server_port>/management/health/readiness`
+on that host. Release tags before 9.3 use `/management/info` because those releases require authentication for readiness.
+For a local universal WAR of unknown version, the inventory wrapper selects `/management/info` when
+`artemis_universal_rollback` is enabled. For other local WARs from before 9.3, set `artemis_primary_health_url`
+to the primary’s direct `/management/info` URL.
+Set `artemis_primary_health_url` to the primary’s direct readiness URL when using HTTPS, a separate management port or a custom context path. If this check or the primary restart fails, the other nodes stay stopped for recovery.
+Retrying the same WAR preserves the previous executable in `artemis.war.old`.
+
+### `artemis_release_version`
+
+Optional. The Artemis release that is deployed, used only to validate version-dependent settings. The role derives it from
+the release tag in `artemis_version`, or from the Docker tag `artemis_build_version` on Docker hosts. A local WAR path or a
+branch tag carries no release, so the role then assumes Artemis 10.9 or later. Set `artemis_release_version: "10.8"` to
+deploy Artemis 10.8 from such a source with `api: chat-completions` presets. Artemis 10.9 removed `chat-completions`, so the
+role rejects it on 10.9 and later; use `api: responses` for chat models.
+
 ### Variables that have to be configured for a single node installation:
 
 ```
@@ -64,6 +84,10 @@ artemis_oidc:
   issuer_uri: "https://login.example.com"
 ```
 You can provide `authorization_uri`, `token_uri`, `user_info_uri`, and `jwk_set_uri` individually. Claim mappings default to standard OIDC claims and can be overridden via `mappings.*`.
+
+On Artemis versions with configurable OIDC ID token verification, set `artemis_oidc.id_token_signature_algorithm` to
+`ES256` when the identity provider signs this client’s ID tokens with a P-256 key. Coordinate the setting with the
+client registration at the provider. Omitting it uses the Artemis default of `RS256`.
 
 Artemis requests the scopes `openid`, `profile` and `email` by default. Set `scopes` to request more, for example the client-specific scope of TUM Login that releases the matriculation number, and map the claim of the same name:
 ```
@@ -167,6 +191,22 @@ athena:
   secret: "athena_secret"
 ```
 
+To set the **Atlas Agent** toggle whenever a core node starts, configure `atlas.agent.enabled_on_startup` on every
+core node. Both native and Docker deployments accept `true` and `false`. Administrators can still change the
+toggle at runtime. If you omit the setting, Artemis keeps its stored value and defaults to off in an empty store.
+
+```yaml
+atlas:
+  enabled: true
+  atlasllm:
+    enabled: true
+  agent:
+    enabled_on_startup: true
+```
+
+The agent also needs configured LLM presets. Automatic updates require a course opt-in and a scheduling node.
+See the [Atlas Agent setup guide](https://docs.artemis.tum.de/admin/artemis-intelligence#enable-the-atlas-agent).
+
 LLM configuration:
 
 Artemis reads all language model settings from one catalog under `artemis.llm` (endpoints and presets) and from preset
@@ -196,6 +236,24 @@ index). Names of endpoints and presets use only lowercase letters and digits. Th
 of older versions (`spring_ai`, `artemis_llm_cost`, `deimos.llm` and the Weaviate `open_ai_embedding_model`, `open_ai_base_url`
 and `gpu_api_key`) are no longer rendered, and the role stops if one of them is still set. On Docker hosts the role also stops
 if an endpoint sets `custom-headers`, because environment variable names cannot carry the exact header names.
+
+Course Home AI welcomes are off by default. To enable them on core nodes with an Artemis release that supports mode-specific presets, set:
+
+```yaml
+artemis_course_home_ai_enabled: true
+artemis_llm_assignments:
+  course-home.ai.local-llm-preset: welcomelocal
+  course-home.ai.cloud-llm-preset: welcomecloud
+```
+
+Define at least one assigned chat preset in `artemis_llm.presets`. Use approved local inference for the local preset and
+external inference for the cloud preset. Students receive a template welcome if their chosen mode lacks a preset. See the
+[Course Home AI documentation](https://docs.artemis.tum.de/admin/course-home-ai/).
+
+Set `artemis_hyperion_quiz_pool_enabled_on_startup` to `true` or `false` in the inventory to apply that value
+whenever a core node starts. Administrators can change the Smart Quizzes toggle at runtime. If you omit the
+variable, Artemis uses the value retained in Redis or Valkey. It starts off when the store has no value,
+including after a restart with the in-memory Local provider.
 
 Iris configuration:
 ```
@@ -228,6 +286,27 @@ lti:
 ```
 
 **Security note:** While `lti.trust_external_lti_systems` defaults to `false`, it should only be set to `true` if you are sure to trust LTI consumers to use Artemis as an LTI provider and allow users to authenticate to Artemis from within the LTI consumer; otherwise, this might lead to unsafe configurations.
+
+### Exercise sharing
+
+Omitting the `sharing` block leaves exercise sharing off by default. An existing block with
+`url`, `apikey`, and `actionname` enables sharing. You can also set `enabled: true` explicitly.
+
+```yaml
+sharing:
+  enabled: true
+  url: "https://exchange.example.org"
+  apikey: "{{ vault_sharing_api_key }}"
+  actionname: "Export to Artemis"
+```
+
+Set `sharing.enabled` to `false` to disable sharing. The role writes only the disabled flag
+to the native and Docker configurations, even when the inventory still contains connection details.
+
+```yaml
+sharing:
+  enabled: false
+```
 
 ### Additional Variables for multi node installations
 
