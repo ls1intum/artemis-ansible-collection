@@ -1,0 +1,19 @@
+---
+# Edits of the nginx.conf that ships with the nginx.org package. The tests run these tasks against a copy of that file.
+- name: Set worker_shutdown_timeout in nginx.conf
+  lineinfile:
+    path: "{{ proxy_nginx_conf_path }}"
+    regexp: "^worker_shutdown_timeout"
+    line: "worker_shutdown_timeout {{ proxy_worker_shutdown_timeout }};"
+    insertbefore: BOF
+    state: "{{ 'present' if proxy_worker_shutdown_timeout | length > 0 else 'absent' }}"
+  notify: Reload nginx
+
+# Only the stock format is changed. With backrefs, a format that someone customised is left as it is.
+- name: Set the TLS fields of the access log format in nginx.conf
+  lineinfile:
+    path: "{{ proxy_nginx_conf_path }}"
+    regexp: "^(\\s*)'\"\\$http_user_agent\" \"\\$http_x_forwarded_for\"( \\$ssl_protocol \\$ssl_cipher \\$ssl_curve)?';\\s*$"
+    line: "\\1'\"$http_user_agent\" \"$http_x_forwarded_for\"{{ ' $ssl_protocol $ssl_cipher $ssl_curve' if proxy_log_tls_details | bool else '' }}';"
+    backrefs: true
+  notify: Reload nginx

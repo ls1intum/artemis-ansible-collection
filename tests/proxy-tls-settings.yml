@@ -1,0 +1,131 @@
+---
+- name: Verify the TLS protocol, cipher, access log and worker shutdown settings of the proxy
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/proxy/defaults/main.yml
+  vars:
+    rendered: >-
+      {{ lookup('ansible.builtin.template', '../roles/proxy/templates/nginx_proxy.conf.j2').splitlines()
+         | map('trim') | list }}
+    protocols: "{{ rendered | select('match', '^ssl_protocols ') | list }}"
+    ciphers: "{{ rendered | select('match', '^ssl_ciphers ') | list }}"
+    stock_nginx_conf: "{{ lookup('ansible.builtin.file', 'fixtures/nginx.conf') }}"
+    stock_format_end: "                      '\"$http_user_agent\" \"$http_x_forwarded_for\"';"
+    tls_format_end: "                      '\"$http_user_agent\" \"$http_x_forwarded_for\" $ssl_protocol $ssl_cipher $ssl_curve';"
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.debug:
+        msg: nginx would be reloaded here
+  tasks:
+    - name: Render example virtual hosts
+      vars:
+        servers:
+          - name: artemis.example.org
+            ssl_certificate_path: /test/cert.pem
+            ssl_certificate_key_path: /test/key.pem
+        redirects:
+          - name: old.example.org
+            ssl_certificate_path: /test/cert.pem
+            ssl_certificate_key_path: /test/key.pem
+            to: https://artemis.example.org
+      block:
+        - name: Verify the default protocols and ciphers on both virtual hosts
+          ansible.builtin.assert:
+            that:
+              - protocols == ['ssl_protocols       TLSv1.2 TLSv1.3;', 'ssl_protocols       TLSv1.2 TLSv1.3;']
+              - ciphers | length == 2
+              - ciphers[0] == ciphers[1]
+              - "'ECDHE-ECDSA-AES128-GCM-SHA256' in ciphers[0]"
+
+        - name: Verify a TLS 1.3 only profile with AES-256 for TLS 1.2 on both virtual hosts
+          ansible.builtin.assert:
+            that:
+              - protocols == ['ssl_protocols       TLSv1.3;', 'ssl_protocols       TLSv1.3;']
+              - ciphers == [expected_ciphers, expected_ciphers]
+          vars:
+            proxy_tls_protocols: "TLSv1.3"
+            proxy_tls_ciphers: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
+            expected_ciphers: "ssl_ciphers '{{ proxy_tls_ciphers }}';"
+
+    - name: Create a working copy of the stock nginx.conf
+      ansible.builtin.tempfile:
+        suffix: .nginx.conf
+      register: nginx_conf_copy
+
+    - name: Run the nginx.conf tasks against the working copy
+      vars:
+        proxy_nginx_conf_path: "{{ nginx_conf_copy.path }}"
+        current: "{{ lookup('ansible.builtin.file', nginx_conf_copy.path) }}"
+      block:
+        - name: Fill the working copy
+          ansible.builtin.copy:
+            src: fixtures/nginx.conf
+            dest: "{{ nginx_conf_copy.path }}"
+            mode: "600"
+
+        - name: Apply the defaults
+          ansible.builtin.include_tasks: ../roles/proxy/tasks/nginx_conf_settings.yml
+
+        - name: Verify that the defaults leave the stock file unchanged
+          ansible.builtin.assert:
+            that:
+              - current == stock_nginx_conf
+
+        - name: Apply a shutdown timeout and the TLS log fields
+          ansible.builtin.include_tasks: ../roles/proxy/tasks/nginx_conf_settings.yml
+          vars:
+            proxy_worker_shutdown_timeout: "1h"
+            proxy_log_tls_details: true
+
+        - name: Verify the shutdown timeout and the TLS log fields
+          ansible.builtin.assert:
+            that:
+              - current.splitlines()[0] == 'worker_shutdown_timeout 1h;'
+              - tls_format_end in current.splitlines()
+              - stock_format_end not in current.splitlines()
+              - current.splitlines() | length == stock_nginx_conf.splitlines() | length + 1
+
+        - name: Change the shutdown timeout
+          ansible.builtin.include_tasks: ../roles/proxy/tasks/nginx_conf_settings.yml
+          vars:
+            proxy_worker_shutdown_timeout: "30m"
+            proxy_log_tls_details: true
+
+        - name: Verify that the timeout is replaced and the log fields are not added twice
+          ansible.builtin.assert:
+            that:
+              - current.splitlines()[0] == 'worker_shutdown_timeout 30m;'
+              - current.splitlines() | select('match', '^worker_shutdown_timeout') | list | length == 1
+              - current.splitlines() | select('search', 'ssl_protocol') | list == [tls_format_end]
+
+        - name: Apply the defaults again
+          ansible.builtin.include_tasks: ../roles/proxy/tasks/nginx_conf_settings.yml
+
+        - name: Verify that the defaults restore the stock file
+          ansible.builtin.assert:
+            that:
+              - current == stock_nginx_conf
+
+        - name: Replace the stock log format by a customised one
+          ansible.builtin.replace:
+            path: "{{ nginx_conf_copy.path }}"
+            regexp: '"\$http_x_forwarded_for"'
+            replace: '"$http_x_forwarded_for" $request_time'
+
+        - name: Ask for the TLS log fields on the customised format
+          ansible.builtin.include_tasks: ../roles/proxy/tasks/nginx_conf_settings.yml
+          vars:
+            proxy_log_tls_details: true
+
+        - name: Verify that a customised log format is left alone
+          ansible.builtin.assert:
+            that:
+              - current.splitlines() | select('search', 'ssl_protocol') | list | length == 0
+              - current.splitlines() | length == stock_nginx_conf.splitlines() | length
+      always:
+        - name: Remove the working copy
+          ansible.builtin.file:
+            path: "{{ nginx_conf_copy.path }}"
+            state: absent

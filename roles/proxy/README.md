@@ -20,6 +20,10 @@ To configure the role, you need to set the required variables in your Ansible pl
 - `proxy_server_names_hash_bucket_size`: The server_names_hash_bucket_size setting for nginx.
 - `proxy_generate_dh_param`: Whether to generate DH parameters.
 - `proxy_tls_groups`: TLS key exchange groups for the application and redirect virtual hosts. Defaults to `secp384r1`.
+- `proxy_tls_protocols`: TLS versions for the application and redirect virtual hosts. Defaults to `TLSv1.2 TLSv1.3`.
+- `proxy_tls_ciphers`: Cipher suites for TLS 1.2 connections. Defaults to the list the role always used. See [Tightening TLS 1.2](#tightening-tls-12).
+- `proxy_log_tls_details`: Whether to add the TLS version, cipher and key exchange group to the access log. Defaults to `false`. See [Logging the TLS version and key exchange group](#logging-the-tls-version-and-key-exchange-group).
+- `proxy_worker_shutdown_timeout`: The `worker_shutdown_timeout` of nginx, for example `1h`. Empty by default, which keeps the nginx default of no limit. See [HTTP/3 after a reload](#http3-after-a-reload).
 - `proxy_send_timeout`: The send timeout for nginx.
 - `proxy_read_timeout`: The read timeout for nginx.
 - `fastcgi_send_timeout`: The send timeout for FastCGI.
@@ -146,6 +150,46 @@ supports neither a hybrid group nor P-384 cannot connect, exactly as with the de
 either RSA or ECDSA certificates.
 Check the OpenSSL version used by nginx with `nginx -V` before selecting this profile.
 See the [OpenSSL group selection rules](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/).
+
+## Tightening TLS 1.2
+
+Hybrid key exchange only exists in TLS 1.3. Clients that still use TLS 1.2 keep working with the defaults. To offer them
+AES-256 with GCM only, set:
+
+```yaml
+proxy_tls_ciphers: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
+```
+
+The two entries make the list work with ECDSA and with RSA certificates. The list does not affect the cipher suites
+of TLS 1.3. To turn TLS 1.2 off, set `proxy_tls_protocols: "TLSv1.3"`. Log the TLS version first (see below) to learn
+which clients would be locked out.
+
+## Logging the TLS version and key exchange group
+
+With `proxy_log_tls_details: true` the role appends `$ssl_protocol $ssl_cipher $ssl_curve` to the `main` access log
+format in `nginx.conf`. A request then ends with, for example, `TLSv1.3 TLS_AES_256_GCM_SHA384 X25519MLKEM768`, and a
+request over plain HTTP ends with `- - -`. The fields are added at the end of the line, so tools that read the leading
+fields keep working. The role only changes the log format that ships with the nginx.org package and leaves a format
+that you customised as it is.
+
+## HTTP/3 after a reload
+
+When nginx reloads its configuration, which a certificate renewal also triggers, the previous worker processes keep
+running until their open connections are closed. With long-lived connections such as WebSockets this can take hours.
+During that time the old and the new workers read from the same QUIC sockets, so a new HTTP/3 connection fails whenever
+an old worker picks up its packets. Browsers then fall back to HTTP/2, so nothing breaks, but the share of HTTP/3
+requests stays low until the old workers are gone.
+
+`proxy_worker_shutdown_timeout` limits how long the old workers may stay:
+
+```yaml
+proxy_worker_shutdown_timeout: "1h"
+```
+
+When the time is up, nginx closes the remaining connections of the old workers. WebSocket clients reconnect, but an
+upload or download that is still running on an old worker is cut off, so choose a value above your longest transfers.
+The `quic_bpf` directive of nginx does not help here: it routes the packets of existing connections, and in a test
+new connections failed as often with it as without it.
 
 ## Blocking a network
 
