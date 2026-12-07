@@ -25,6 +25,12 @@ class WarRolloutTest(unittest.TestCase):
         self.events.touch()
         self.payload = {"primary": b"new core", "agent": b"new agent"}
         self.primary_ready = True
+        self.role_wars = {
+            "Artemis.war": b"universal",
+            "Artemis-core.war": b"new core",
+            "Artemis-buildagent.war": b"new agent",
+        }
+        self.manifest = self.manifest_for(self.role_wars)
         case = self
 
         class Endpoint(BaseHTTPRequestHandler):
@@ -47,6 +53,13 @@ class WarRolloutTest(unittest.TestCase):
                             status = 503
                             case.primary_ready = True
                     data = b"{}"
+                elif self.path.startswith("/release/10.9/"):
+                    name = self.path.removeprefix("/release/10.9/")
+                    if name == "SHA256SUMS":
+                        data = case.manifest.encode()
+                        status = 200 if case.manifest else 404
+                    else:
+                        data = case.role_wars[name]
                 else:
                     data = case.payload[self.path.removeprefix("/")]
                 self.send_response(status)
@@ -66,6 +79,18 @@ class WarRolloutTest(unittest.TestCase):
             directory.mkdir()
             (directory / "artemis.war").write_bytes(b"previous")
             (directory / "source.war").write_bytes(data)
+        self.dist = self.root / "dist"
+        self.dist.mkdir()
+        for name, data in self.role_wars.items():
+            (self.dist / name).write_bytes(data)
+        (self.dist / "SHA256SUMS").write_text(self.manifest)
+
+    @staticmethod
+    def manifest_for(files):
+        return "".join(
+            f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+            for name, data in files.items()
+        )
 
     def deploy(
         self,
@@ -77,6 +102,8 @@ class WarRolloutTest(unittest.TestCase):
         fail_primary=False,
         download=True,
         custom_health_path=False,
+        role_wars=False,
+        variant="auto",
     ):
         hosts = {}
         for host, data in self.payload.items():
@@ -88,6 +115,22 @@ class WarRolloutTest(unittest.TestCase):
                 ),
                 "artemis_war_url": self.url + "/" + host,
             }
+            if role_wars:
+                # The role picks the URL, local file and digest from the release or directory on its own.
+                hosts[host] = {
+                    "artemis_working_directory": str(directory),
+                    "artemis_version": release_version if release else str(self.dist),
+                    "artemis_war_variant": variant,
+                    "continuous_integration": {
+                        "localci": {
+                            "is_core_node": host == "primary",
+                            "is_build_agent": host == "agent",
+                        }
+                    },
+                }
+                if host == "primary":
+                    hosts[host]["node_id"] = 1
+                continue
             # Standalone deployments can omit the digest. The inventory wrapper supplies it for each verified artifact.
             if host == "agent":
                 expected = b"preflight bytes" if wrong_digest else data
@@ -110,6 +153,10 @@ class WarRolloutTest(unittest.TestCase):
             "restart_artemis": True,
             "download_artemis_application": download,
         }
+        if role_wars:
+            variables["artemis_war_release_base"] = (
+                self.url + "/release/{{ artemis_version }}"
+            )
         if universal_rollback:
             variables["artemis_universal_rollback"] = True
         if custom_health_path:
@@ -165,6 +212,65 @@ class WarRolloutTest(unittest.TestCase):
             self.assertEqual(
                 (self.root / host / "artemis.war").read_bytes(), b"previous"
             )
+
+    def assert_installed(self, expected):
+        for host, name in expected.items():
+            self.assertEqual(
+                (self.root / host / "artemis.war").read_bytes(), self.role_wars[name]
+            )
+
+    def test_release_installs_the_war_of_each_node_role(self):
+        run = self.deploy(release=True, role_wars=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assert_installed(
+            {"primary": "Artemis-core.war", "agent": "Artemis-buildagent.war"}
+        )
+
+    def test_local_directory_installs_the_war_of_each_node_role(self):
+        run = self.deploy(role_wars=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assert_installed(
+            {"primary": "Artemis-core.war", "agent": "Artemis-buildagent.war"}
+        )
+
+    def test_universal_variant_from_a_role_war_release(self):
+        run = self.deploy(release=True, role_wars=True, variant="universal")
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assert_installed({"primary": "Artemis.war", "agent": "Artemis.war"})
+
+    def test_role_war_needs_a_manifest_entry(self):
+        self.manifest = self.manifest_for(
+            {"Artemis-core.war": self.role_wars["Artemis-core.war"]}
+        )
+        self.assert_staging_failed(
+            self.deploy(release=True, role_wars=True), "no unique sha256sums entry"
+        )
+
+    def test_release_without_manifest_rejects_role_wars(self):
+        self.manifest = ""
+        self.assert_staging_failed(
+            self.deploy(release=True, role_wars=True), "no unique sha256sums entry"
+        )
+
+    def test_release_download_checks_the_manifest_digest(self):
+        self.manifest = self.manifest_for(
+            {**self.role_wars, "Artemis-buildagent.war": b"other bytes"}
+        )
+        self.assert_staging_failed(
+            self.deploy(release=True, role_wars=True), "checksum"
+        )
+
+    def test_universal_release_checks_a_published_digest(self):
+        self.manifest = self.manifest_for({"Artemis.war": b"other bytes"})
+        self.assert_staging_failed(
+            self.deploy(release=True, role_wars=True, variant="universal"), "checksum"
+        )
+
+    def test_local_directory_checks_the_manifest_digest(self):
+        (self.dist / "Artemis-core.war").write_bytes(b"tampered")
+        self.assert_staging_failed(
+            self.deploy(role_wars=True), "the staged war does not match"
+        )
 
     def test_bad_secondary_release_stays_online(self):
         self.assert_staging_failed(
