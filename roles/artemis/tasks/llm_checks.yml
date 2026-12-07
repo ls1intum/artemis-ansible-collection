@@ -11,6 +11,9 @@
       {{ (['spring_ai'] if spring_ai is defined else [])
          + (['artemis_llm_cost'] if artemis_llm_cost is defined else [])
          + (['deimos.llm'] if deimos.llm is defined else [])
+         + (((metis | default({}, true)).llm | default({}, true)).keys()
+            | select('in', ['base_url', 'api_key', 'model'])
+            | map('regex_replace', '^', 'metis.llm.') | list)
          + ((weaviate | default({}, true)).keys()
             | select('in', ['open_ai_embedding_model', 'open_ai_base_url', 'gpu_api_key'])
             | map('regex_replace', '^', 'weaviate.') | list) }}

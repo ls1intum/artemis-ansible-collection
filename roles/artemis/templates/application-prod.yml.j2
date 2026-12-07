@@ -447,11 +447,8 @@ artemis:
   metis:
     enabled: true
     llm:
-      base-url: {{ metis.llm.base_url }}
-      api-key: {{ metis.llm.api_key }}
-      model: {{ metis.llm.model }}
-      hosting: {{ metis.llm.hosting | default('LOCAL') }}
-{% if metis.generation.enable_delay_minutes is defined %}
+      hosting: {{ (metis.llm | default({}, true)).hosting | default('LOCAL', true) }}
+{% if (metis.generation | default({}, true)).enable_delay_minutes is defined %}
     generation:
       enable-delay-minutes: {{ metis.generation.enable_delay_minutes }}
 {% endif %}

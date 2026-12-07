@@ -440,12 +440,10 @@ artemis_local_llm_deployment_enabled: false
 ##############################################################################
 # Metis Configuration
 ##############################################################################
-# Comprehension checks for programming exercises. Define `metis` to enable it.
+# Comprehension checks for programming exercises. Define `metis` to enable it; its model is the metis.llm-preset assignment,
+# a preset with api: responses on an endpoint that may receive student code.
 # metis:
 #   llm:
-#     base_url: https://logos.aet.cit.tum.de/v1 # OpenAI-compatible root including the version prefix
-#     api_key:
-#     model: openai/gpt-oss-120b
 #     # LOCAL: the endpoint runs on university-owned hardware, so students with local or cloud AI consent take part.
 #     # CLOUD: only students with cloud AI consent take part.
 #     hosting: LOCAL
