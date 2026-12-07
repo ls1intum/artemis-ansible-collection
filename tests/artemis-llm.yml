@@ -16,6 +16,9 @@
         is_build_agent: false
     is_multinode_install: true
     deimos: {}
+    metis:
+      llm: { hosting: LOCAL }
+      generation: { enable_delay_minutes: 0 }
     artemis_llm:
       endpoints:
         logos:
@@ -32,6 +35,7 @@
       hyperion.llm-presets.faq-rewrite: large
       weaviate.embedding-llm-preset: embed
       deimos.llm-preset: large
+      metis.llm-preset: large
       course-home.ai.local-llm-preset: large
       course-home.ai.cloud-llm-preset: welcomecloud
     yaml_text: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-prod.yml.j2') }}"
@@ -59,6 +63,10 @@
           - config.artemis['weaviate.embedding-llm-preset'] == 'embed'
           - config.artemis['deimos.llm-preset'] == 'large'
           - config.artemis.deimos.keys() | list == ['enabled']
+          - config.artemis['metis.llm-preset'] == 'large'
+          - config.artemis.metis.llm.keys() | list == ['hosting']
+          - config.artemis.metis.llm.hosting == 'LOCAL'
+          - config.artemis.metis.generation['enable-delay-minutes'] == 0
           - config.spring.ai is not defined
           - config.artemis['course-home'].ai.enabled
           - config.artemis['course-home.ai.local-llm-preset'] == 'large'
@@ -81,6 +89,10 @@
           - "\"ARTEMIS_WEAVIATE_EMBEDDINGLLMPRESET='embed'\" in env_lines"
           - "\"ARTEMIS_DEIMOS_LLMPRESET='large'\" in env_lines"
           - "\"ARTEMIS_DEIMOS_ENABLED='true'\" in env_lines"
+          - "\"ARTEMIS_METIS_LLMPRESET='large'\" in env_lines"
+          - "\"ARTEMIS_METIS_ENABLED='true'\" in env_lines"
+          - "\"ARTEMIS_METIS_LLM_HOSTING='LOCAL'\" in env_lines"
+          - "\"ARTEMIS_METIS_GENERATION_ENABLEDELAYMINUTES='0'\" in env_lines"
           - >-
             "ARTEMIS_COURSEHOME_AI_ENABLED='true'" in env_lines
           - >-
@@ -88,7 +100,7 @@
           - >-
             "ARTEMIS_COURSEHOME_AI_CLOUDLLMPRESET='welcomecloud'" in env_lines
           - env_lines | select('match', '^\\s*ARTEMIS_LLM_') | select('search', '^\\s|\\s$') | list | length == 0
-          - env_lines | select('match', '^(SPRING_AI_|ARTEMIS_LLM_MODELCOSTS_|ARTEMIS_DEIMOS_LLM_)') | list | length == 0
+          - env_lines | select('match', '^(SPRING_AI_|ARTEMIS_LLM_MODELCOSTS_|ARTEMIS_DEIMOS_LLM_|ARTEMIS_METIS_LLM_(BASEURL|APIKEY|MODEL))') | list | length == 0
 
 - name: Verify the configuration without a catalog
   hosts: localhost
@@ -157,6 +169,8 @@
       gpt-5-mini: { input_cost_per_million_eur: 0.23, output_cost_per_million_eur: 1.84 }
     deimos:
       llm: { base_url: https://logos.example.org/v1, api_key: old, model: gpt-oss }
+    metis:
+      llm: { base_url: https://logos.example.org/v1, api_key: old, model: gpt-oss, hosting: LOCAL }
     weaviate:
       enabled: true
       open_ai_base_url: https://logos.example.org/
@@ -175,7 +189,7 @@
           ansible.builtin.assert:
             that:
               - ansible_failed_task.name == 'Check that the replaced LLM variables are not used'
-              - "'spring_ai, artemis_llm_cost, deimos.llm, weaviate.open_ai_base_url, weaviate.gpu_api_key' in ansible_failed_result.msg"
+              - "'spring_ai, artemis_llm_cost, deimos.llm, metis.llm.base_url, metis.llm.api_key, metis.llm.model, weaviate.open_ai_base_url, weaviate.gpu_api_key' in ansible_failed_result.msg"
 
 - name: Verify that custom headers stop the role on Docker hosts
   hosts: localhost
