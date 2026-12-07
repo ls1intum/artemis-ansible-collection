@@ -109,7 +109,17 @@ artemis_ssh_key_path: /opt/keys
 artemis_build_version: "{{ artemis_version }}"
 # Optional release for version-dependent checks when artemis_version is a local WAR path or a branch tag, e.g. "10.8".
 #artemis_release_version: "10.8"
-artemis_war_url: "https://github.com/ls1intum/Artemis/releases/download/{{ artemis_version }}/Artemis.war"
+# Executable a systemd node runs: universal (Artemis.war), core (Artemis-core.war), buildagent (Artemis-buildagent.war)
+# or auto. auto picks core or buildagent from continuous_integration.localci, and the universal WAR for a node that
+# runs both profiles. Only releases that publish the role WARs support core, buildagent and auto.
+artemis_war_variant: universal
+artemis_war_filename: >-
+  {{ {'universal': 'Artemis.war', 'core': 'Artemis-core.war', 'buildagent': 'Artemis-buildagent.war'}[artemis_computed_war_variant] }}
+artemis_war_release_base: "https://github.com/ls1intum/Artemis/releases/download/{{ artemis_version }}"
+artemis_war_url: "{{ artemis_war_release_base }}/{{ artemis_war_filename }}"
+# Optional sha256:<64 hex digits>. Without it, the role reads the digest from the SHA256SUMS manifest of the release,
+# or from SHA256SUMS next to a local WAR. Role WARs require a digest; the universal WAR uses one when it is published.
+#artemis_war_checksum: "sha256:..."
 
 artemis_branch: develop
 
@@ -556,6 +566,13 @@ artemis_computed_is_core_node: "{{ not (continuous_integration.localci is define
 # only read by beans in that profile, so a core node gets none of them.
 artemis_computed_is_build_agent: "{{ continuous_integration.localci is defined and continuous_integration.localci is not none and continuous_integration.localci.is_build_agent
   | default(false) }}"
+
+# WAR variant after resolving auto. A localci node with neither profile resolves to none and fails before staging.
+artemis_computed_war_variant: >-
+  {{ artemis_war_variant if artemis_war_variant != 'auto' else
+     ('universal' if artemis_computed_is_core_node | bool and artemis_computed_is_build_agent | bool else
+      'core' if artemis_computed_is_core_node | bool else
+      'buildagent' if artemis_computed_is_build_agent | bool else 'none') }}
 
 # Compute Spring Profiles from set variables.
 # LDAP, Athena, Apollon, and Atlas have moved from Spring profiles to module-feature

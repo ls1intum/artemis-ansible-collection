@@ -10,14 +10,32 @@ Default variables can be found in the `defaults/main.yml` file.
 
 The deployed Artemis version. Accepted values:
 
-- A [GitHub release tag](https://github.com/ls1intum/Artemis/releases) — either 3-segment (`9.1.2`) or 2-segment (`9.2`). The role downloads the matching `Artemis.war` from the GitHub release.
+- A [GitHub release tag](https://github.com/ls1intum/Artemis/releases) — either 3-segment (`9.1.2`) or 2-segment (`9.2`). The role downloads the WAR selected by `artemis_war_variant` from the GitHub release.
 - An absolute path to a local `Artemis.war` (e.g. `/home/user/Artemis.war`). The role rsyncs it onto the target host.
+- An absolute path to a local directory of WARs (e.g. a CI artifact). The role rsyncs the file selected by `artemis_war_variant` from it.
 - For Docker-based deployments (`use_docker: true`), the same string is used as the `ghcr.io/ls1intum/artemis:<tag>` image tag.
 
 > **YAML quoting:** when recording a 2-segment version in YAML (`group_vars`, `host_vars`, JSON/YAML extra-vars), always quote it: `artemis_version: "9.2"`. Without quotes YAML parses `9.2` as a float, and values like `9.10` silently become `9.1`. The role asserts the value is a string at entry time and fails fast otherwise.
 
-For a systemd release, set `artemis_war_url` to select a role-specific executable.
-Supply `artemis_war_checksum` as `sha256:<64 hex digits>` for a release download or a local CI artifact.
+### `artemis_war_variant`
+
+The executable a systemd node runs:
+
+| Value | WAR |
+|---|---|
+| `universal` (default) | `Artemis.war` |
+| `core` | `Artemis-core.war` |
+| `buildagent` | `Artemis-buildagent.war` |
+| `auto` | `core` or `buildagent` from `continuous_integration.localci.is_core_node` / `is_build_agent`, `universal` for a node with both |
+
+Only releases that publish the role-specific WARs support `core`, `buildagent` and `auto`. Set `auto` in the inventory
+to deploy them, and `universal` to roll back to an older release.
+
+The role takes the SHA-256 digest of the selected WAR from the `SHA256SUMS` manifest of the release, or from `SHA256SUMS`
+in the local directory or next to the local WAR. A role-specific WAR without a manifest entry fails before any service
+stops. The universal WAR is checked when the manifest lists it and installed unchecked otherwise, as for older releases.
+Supply `artemis_war_checksum` as `sha256:<64 hex digits>` to set the digest yourself. A custom `artemis_war_url` needs its
+own `artemis_war_checksum` to be verified, because the role reads the manifest only for the default URL.
 The role verifies the staged WAR on the target before stopping services. Run cluster upgrades in one play batch
 using the default linear strategy so every node can finish staging and backup before shutdown.
 After restarting node 1, the role waits for HTTP 200 from `http://127.0.0.1:<artemis_server_port>/management/health/readiness`

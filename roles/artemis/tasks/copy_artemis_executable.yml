@@ -13,14 +13,87 @@
   set_fact:
     is_release: "{{ artemis_version is match('^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?\\Z') }}"
 
-- name: "Copying Artemis.war to {{ artemis_working_directory }}/artemis.war.new ..."
-  debug:
-    msg: "Copying Artemis.war to {{ artemis_working_directory }}/artemis.war.new ..."
+- name: Check the WAR variant
+  ansible.builtin.assert:
+    that:
+      - artemis_war_variant in ['auto', 'universal', 'core', 'buildagent']
+      - artemis_computed_war_variant != 'none'
+    fail_msg: >-
+      artemis_war_variant must be auto, universal, core or buildagent. With auto, {{ inventory_hostname }} must be a
+      core node, a build agent or both (it resolves to {{ artemis_computed_war_variant }}).
 
-- name: Copy local Artemis.war to {{ artemis_working_directory }}
+# A directory holds one executable per variant. A path to a WAR is used as given.
+- name: Check whether the local source is a directory of executables
+  ansible.builtin.stat:
+    path: "{{ artemis_version }}"
+    get_checksum: false
+  delegate_to: localhost
+  become: false
+  register: artemis_local_source
+  when: not (is_release | bool)
+
+- name: Select the executable of this node
+  ansible.builtin.set_fact:
+    artemis_war_source: >-
+      {{ artemis_version ~ '/' ~ artemis_war_filename
+         if not (is_release | bool) and artemis_local_source.stat.isdir | default(false) else artemis_version }}
+
+# A custom artemis_war_url comes with its own artemis_war_checksum, so only the default URL reads the release manifest.
+- name: Read the checksum manifest of the release
+  ansible.builtin.uri:
+    url: "{{ artemis_war_release_base }}/SHA256SUMS"
+    return_content: true
+    status_code: [200, 404]
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  register: artemis_release_manifest
+  when:
+    - is_release | bool
+    - artemis_war_checksum is undefined
+    - artemis_war_url == artemis_war_release_base ~ '/' ~ artemis_war_filename
+
+- name: Check for a checksum manifest next to the local executable
+  ansible.builtin.stat:
+    path: "{{ artemis_war_source | dirname }}/SHA256SUMS"
+    get_checksum: false
+  delegate_to: localhost
+  become: false
+  register: artemis_local_manifest
+  when:
+    - not (is_release | bool)
+    - artemis_war_checksum is undefined
+
+- name: Take the digest of this node's executable from the manifest
+  when: artemis_war_checksum is undefined
+  vars:
+    war_name: "{{ artemis_war_filename if is_release | bool else artemis_war_source | basename }}"
+    manifest: >-
+      {{ artemis_release_manifest.content | default('') if is_release | bool else
+         (lookup('ansible.builtin.file', artemis_war_source | dirname ~ '/SHA256SUMS')
+          if artemis_local_manifest.stat.exists | default(false) else '') }}
+    entries: "{{ manifest.splitlines() | select('match', '^[0-9a-f]{64} [ *]' ~ (war_name | regex_escape) ~ '$') | list }}"
+  block:
+    - name: Require one manifest entry for a role-specific WAR
+      ansible.builtin.assert:
+        that: entries | length == 1 or (entries | length == 0 and artemis_computed_war_variant == 'universal')
+        fail_msg: >-
+          No unique SHA256SUMS entry for {{ war_name }} on {{ inventory_hostname }}. Role-specific WARs need a published
+          or local manifest, or artemis_war_checksum. Set artemis_war_variant to universal for releases without role WARs.
+
+    - name: Use the manifest digest for this node's executable
+      ansible.builtin.set_fact:
+        artemis_war_checksum: "sha256:{{ entries[0].split()[0] }}"
+      when: entries | length == 1
+
+- name: "Copying {{ artemis_war_source if not (is_release | bool) else artemis_war_url }} to {{ artemis_working_directory }}/artemis.war.new ..."
+  debug:
+    msg: "Copying {{ artemis_war_source if not (is_release | bool) else artemis_war_url }} to {{ artemis_working_directory }}/artemis.war.new ..."
+
+- name: Copy the local WAR to {{ artemis_working_directory }}
   become: true
   ansible.posix.synchronize:
-    src: "{{ artemis_version }}"
+    src: "{{ artemis_war_source }}"
     dest: "{{ artemis_working_directory }}/artemis.war.new"
     mode: push
     archive: true
@@ -38,7 +111,7 @@
     mode: "644"
   when: not (is_release | bool)
 
-- name: Download Artemis.war to {{ artemis_working_directory }}
+- name: Download the WAR to {{ artemis_working_directory }}
   become: true
   get_url:
     url: "{{ artemis_war_url }}"
