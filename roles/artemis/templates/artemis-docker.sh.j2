@@ -2,7 +2,7 @@
 
 ARTEMIS_REPO_DIR="{{ artemis_working_directory }}/Artemis"
 # The compose files moved from docker/ to deployment/docker/ with Artemis PR #14054. Branches created before that still use docker/,
-# so the directory is resolved against the checked-out branch (see resolve_project_dir) instead of being fixed here.
+# so the directory is resolved against the checked-out ref (see resolve_project_dir) instead of being fixed here.
 PROJECT_DIR="$ARTEMIS_REPO_DIR/docker"
 {% set default_compose_file = "test-server-postgresql.yml" %}
 {% set localci_compose_file = "test-server-postgresql-localci.yml" %}
@@ -22,10 +22,13 @@ Usage:
   ./$(basename "$0") <command> [options]
 
 Commands:
-  start <pr_tag> <pr_branch>      Start Artemis, Nginx and the database
+  start <pr_tag> <pr_ref>         Start Artemis, Nginx and the database
   stop                            Stop the Artemis server. Nginx and database will remain started
-  restart <pr_tag> <pr_branch>    Restart the Artemis server. Nginx and database are unaffected
+  restart <pr_tag> <pr_ref>       Restart the Artemis server. Nginx and database are unaffected
   run <docker compose cmd>        Run any docker compose subcommand of your choice
+
+<pr_tag> is the tag of the ghcr.io/ls1intum/artemis image, e.g. pr-1234 or sha-<commit>.
+<pr_ref> is the branch to check out, or a full 40-character commit SHA to check out that exact commit.
 HELP
 }
 
@@ -40,36 +43,57 @@ function resolve_project_dir {
     fi
 }
 
+# Function: Check out the Artemis repository at a branch or at a commit.
+# A ref of exactly 40 lowercase hex characters is treated as a commit SHA and fetched directly, so a deployment can pin the
+# exact commit its image was built from. Every other ref is treated as a branch name, as before.
 function update_artemis_checkout {
-    local pr_branch=$1
+    local ref=$1
+    local ref_kind="branch"
+    local refspec="+refs/heads/${ref}:refs/remotes/origin/${ref}"
+    local checkout_target="origin/$ref"
+
+    if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+        ref_kind="commit"
+        refspec="$ref"
+        checkout_target="FETCH_HEAD"
+    fi
 
     if [ ! -d "$ARTEMIS_REPO_DIR/.git" ]; then
         if ! rm -rf "$ARTEMIS_REPO_DIR"; then
-            echo "Failed to remove ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR' before cloning branch '$pr_branch'" 1>&2
+            echo "Failed to remove ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR' before cloning $ref_kind '$ref'" 1>&2
             return 1
         fi
-        if ! git clone --depth 1 --branch "$pr_branch" https://github.com/ls1intum/Artemis.git "$ARTEMIS_REPO_DIR"; then
-            echo "Failed to clone branch '$pr_branch' into ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
+        if [ "$ref_kind" = "branch" ]; then
+            if ! git clone --depth 1 --branch "$ref" https://github.com/ls1intum/Artemis.git "$ARTEMIS_REPO_DIR"; then
+                echo "Failed to clone branch '$ref' into ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
+                rm -rf "$ARTEMIS_REPO_DIR"
+                return 1
+            fi
+            return 0
+        fi
+        # git clone cannot start at a commit, so the repository is initialised and the commit is fetched below
+        if ! git init --quiet "$ARTEMIS_REPO_DIR" || ! git -C "$ARTEMIS_REPO_DIR" remote add origin https://github.com/ls1intum/Artemis.git; then
+            echo "Failed to initialise ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR' for commit '$ref'" 1>&2
             rm -rf "$ARTEMIS_REPO_DIR"
             return 1
         fi
-    else
-        if ! git -C "$ARTEMIS_REPO_DIR" fetch --depth 1 origin "+refs/heads/${pr_branch}:refs/remotes/origin/${pr_branch}"; then
-            echo "Failed to fetch branch '$pr_branch' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
-            return 1
-        fi
-        if ! git -C "$ARTEMIS_REPO_DIR" checkout --force --detach "origin/$pr_branch"; then
-            echo "Failed to checkout branch '$pr_branch' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
-            return 1
-        fi
-        if ! git -C "$ARTEMIS_REPO_DIR" reset --hard "origin/$pr_branch"; then
-            echo "Failed to reset branch '$pr_branch' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
-            return 1
-        fi
-        if ! git -C "$ARTEMIS_REPO_DIR" clean -fd; then
-            echo "Failed to clean branch '$pr_branch' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
-            return 1
-        fi
+    fi
+
+    if ! git -C "$ARTEMIS_REPO_DIR" fetch --depth 1 origin "$refspec"; then
+        echo "Failed to fetch $ref_kind '$ref' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
+        return 1
+    fi
+    if ! git -C "$ARTEMIS_REPO_DIR" checkout --force --detach "$checkout_target"; then
+        echo "Failed to checkout $ref_kind '$ref' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
+        return 1
+    fi
+    if ! git -C "$ARTEMIS_REPO_DIR" reset --hard "$checkout_target"; then
+        echo "Failed to reset $ref_kind '$ref' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
+        return 1
+    fi
+    if ! git -C "$ARTEMIS_REPO_DIR" clean -fd; then
+        echo "Failed to clean $ref_kind '$ref' in ARTEMIS_REPO_DIR='$ARTEMIS_REPO_DIR'" 1>&2
+        return 1
     fi
 }
 
@@ -92,17 +116,17 @@ function get_artemis_services {
     echo "$services" | grep "^artemis-app" || true
 }
 
-# Function: Check out the branch, validate its compose configuration and pull the image. Exits on any failure.
-# Nothing is stopped or started here, so a branch that cannot be deployed leaves the running deployment untouched.
+# Function: Check out the branch or commit, validate its compose configuration and pull the image. Exits on any failure.
+# Nothing is stopped or started here, so a ref that cannot be deployed leaves the running deployment untouched.
 function prepare_start {
     local pr_tag=$1
-    local pr_branch=$2
+    local pr_ref=$2
     local artemis_services
     local get_artemis_services_exit_code
 
-    echo "Starting Artemis with PR tag: $pr_tag and branch: $pr_branch"
-    if ! update_artemis_checkout "$pr_branch"; then
-        echo "update_artemis_checkout failed for branch '$pr_branch'; aborting start deployment" 1>&2
+    echo "Starting Artemis with PR tag: $pr_tag and ref: $pr_ref"
+    if ! update_artemis_checkout "$pr_ref"; then
+        echo "update_artemis_checkout failed for ref '$pr_ref'; aborting start deployment" 1>&2
         exit 1
     fi
     resolve_project_dir
@@ -138,7 +162,7 @@ function start {
 }
 
 function stop {
-    # TODO: In the future extract pr_tag and pr_branch from env
+    # TODO: In the future extract pr_tag and pr_ref from env
 
     echo "Stopping Artemis"
 
@@ -149,8 +173,8 @@ function stop {
     docker compose --project-directory "$PROJECT_DIR" -f "$PROJECT_DIR/$COMPOSE_FILE" --env-file "$DOCKER_IMAGE_ENV_FILE" --env-file "$ENV_FILE" stop $artemis_services
 }
 
-# Function: Replace the running deployment. The new branch is checked out and validated before anything is stopped, so a
-# branch that cannot be deployed no longer takes the running server down.
+# Function: Replace the running deployment. The new branch or commit is checked out and validated before anything is stopped,
+# so a ref that cannot be deployed no longer takes the running server down.
 function restart {
     prepare_start "$@"
     stop
