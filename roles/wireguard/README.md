@@ -35,6 +35,26 @@ You have to define a host group from your inventory which contains all the hosts
 wireguard_hostgroup: "{{ groups.<group_name_here> }}"
 ```
 
+## How configuration changes are applied
+
+When `/etc/wireguard/wg0.conf` changes, the role does not restart the tunnel. It runs
+`wg syncconf wg0 <(wg-quick strip wg0)`, which changes only what differs from the running interface, so the sessions of
+unchanged peers keep running and no traffic is interrupted. Adding or removing a host, changing a key, an endpoint or the
+port are applied this way.
+
+`wg syncconf` does not apply the settings that only `wg-quick` understands: `Address`, `DNS`, `MTU`, `Table`, `PreUp`,
+`PostUp`, `PreDown`, `PostDown` and `SaveConfig`. The role only uses `Address` of these, so it handles that one itself:
+
+| Situation | What the role does |
+|-----------|--------------------|
+| The interface `wg0` does not exist (first install, or the tunnel was stopped) | Starts `wg-quick@wg0.service`. |
+| The address in `wg0.conf` is not the address on the interface (`wireguard_interface_address` changed) | Restarts `wg-quick@wg0.service`. The tunnel is down for a moment. |
+| Anything else | Applies the file live and adds the routes of peers that are new. |
+
+`wg-quick` adds one route per `AllowedIPs` entry only when it brings the interface up, so the role adds the routes of new
+peers itself. The routes of removed peers stay until the next restart of the tunnel; they lead into the interface without a
+peer, so the traffic to the removed host is dropped, as it was before.
+
 ## Example Usage
 
 Here is an example playbook:
