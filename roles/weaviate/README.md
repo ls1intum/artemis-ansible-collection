@@ -101,6 +101,9 @@ weaviate_backup_schedule: "0 2 * * *"
 
 # Backup retention in days
 weaviate_backup_retention_days: 7
+
+# How long backup.sh and restore.sh wait for Weaviate to finish, in minutes
+weaviate_backup_timeout_minutes: 30
 ```
 
 #### Resource Limits

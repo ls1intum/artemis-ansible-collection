@@ -80,6 +80,10 @@ weaviate_enable_automated_backups: true
 # Default: Daily at 2 AM
 weaviate_backup_schedule: "0 2 * * *"
 
+# How long backup.sh and restore.sh wait for Weaviate to finish, in minutes
+# A snapshot of about 6 GB of data takes around 5 minutes, and more while Weaviate is busy
+weaviate_backup_timeout_minutes: 30
+
 # Backup retention period in days
 # Old backups will be automatically deleted, and so are snapshot directories that an aborted backup left behind
 weaviate_backup_retention_days: 7
