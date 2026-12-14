@@ -63,7 +63,8 @@ echo "Backup initiated successfully!"
 
 # Poll backup status
 echo "Waiting for backup to complete..."
-MAX_RETRIES=60
+# Polled every 5 seconds for weaviate_backup_timeout_minutes
+MAX_RETRIES={{ (weaviate_backup_timeout_minutes | int) * 12 }}
 RETRY_COUNT=0
 STATUS=""
 
