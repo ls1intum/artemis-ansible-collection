@@ -1,0 +1,57 @@
+---
+- name: Verify the PlantUML renderer URL in the core and AI worker configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/artemis/defaults/main.yml
+    - ../roles/ai_worker/defaults/main.yml
+  vars:
+    artemis_computed_is_core_node: true
+    artemis_operator_name: Example operator
+    artemis_operator_admin_name: Example administrator
+    artemis_university_name: Example university
+    continuous_integration:
+      localci:
+        is_core_node: true
+        is_build_agent: false
+    is_multinode_install: true
+    renderer_url: "http://[fcfe::a:4]:8079"
+    config: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-prod.yml.j2') | from_yaml }}"
+    env_lines: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/artemis.env.j2').splitlines() }}"
+  tasks:
+    - name: Leave the default of Artemis when no URL is set
+      ansible.builtin.assert:
+        that:
+          - "'plantuml' not in config.artemis"
+          - env_lines | select('match', '^ARTEMIS_PLANTUML_URL=') | list | length == 0
+
+    - name: Render the URL in both deployment modes
+      ansible.builtin.assert:
+        that:
+          - config.artemis.plantuml.url == renderer_url
+          - "\"ARTEMIS_PLANTUML_URL='\" ~ renderer_url ~ \"'\" in env_lines"
+      vars:
+        artemis_plantuml_url: "{{ renderer_url }}"
+
+    - name: Treat an empty URL like no URL
+      ansible.builtin.assert:
+        that: "'plantuml' not in config.artemis"
+      vars:
+        artemis_plantuml_url: ""
+
+    - name: Render the URL for an AI worker, and nothing without it
+      vars:
+        ai_worker_id: worker-1
+        ai_worker_llm: {}
+        valkey:
+          host: "fcfe::b:3"
+          port: 6379
+          username: artemis
+          password: secret
+        worker_without: "{{ lookup('ansible.builtin.template', '../roles/ai_worker/templates/application.yml.j2') | from_yaml }}"
+        worker_with: "{{ lookup('ansible.builtin.template', '../roles/ai_worker/templates/application.yml.j2', template_vars={'ai_worker_plantuml_url': renderer_url}) | from_yaml }}"
+      ansible.builtin.assert:
+        that:
+          - "'plantuml' not in worker_without.artemis"
+          - worker_with.artemis.plantuml.url == renderer_url
