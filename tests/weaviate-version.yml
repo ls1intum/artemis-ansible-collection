@@ -16,6 +16,7 @@
       register: test_directory
     - name: Check the version policy
       vars:
+        weaviate_data_directory: "{{ test_directory.path }}/data"
         weaviate_working_directory: "{{ test_directory.path }}"
         weaviate_initial_version: "{{ role_defaults.weaviate_initial_version }}"
       block:
@@ -24,6 +25,22 @@
         - name: Check the initial version
           ansible.builtin.assert:
             that: weaviate_resolved_version == '1.41.3'
+        - name: Create a data directory with no version record
+          ansible.builtin.file:
+            path: "{{ weaviate_data_directory }}"
+            state: directory
+            mode: "0700"
+        - name: Reject unversioned data
+          block:
+            - name: Try to initialize over existing data
+              ansible.builtin.include_tasks: ../roles/weaviate/tasks/version.yml
+            - name: Fail if the role selected a version for existing data
+              ansible.builtin.fail:
+                msg: The version guard did not run
+          rescue:
+            - name: Check the reason for refusing to upgrade
+              ansible.builtin.assert:
+                that: "'Set weaviate_build_version' in ansible_failed_result.msg"
         - name: Simulate an existing host
           ansible.builtin.copy:
             dest: "{{ test_directory.path }}/.env"

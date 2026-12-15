@@ -7,6 +7,22 @@
     get_mime: false
   register: weaviate_env_file
 
+- name: Guard an existing data directory without a recorded version
+  when:
+    - weaviate_build_version is not defined
+    - not weaviate_env_file.stat.exists
+  block:
+    - name: Check for existing data
+      become: true
+      ansible.builtin.stat:
+        path: "{{ weaviate_data_directory }}"
+      register: weaviate_data_dir
+
+    - name: Require an inventory pin before reusing data without version information
+      ansible.builtin.assert:
+        that: not weaviate_data_dir.stat.exists
+        fail_msg: Set weaviate_build_version to the version that created the existing data before running the role.
+
 - name: Read only the installed image version when inventory does not specify one
   become: true
   ansible.builtin.command:
