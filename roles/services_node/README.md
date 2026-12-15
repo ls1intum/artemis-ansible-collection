@@ -66,6 +66,9 @@ same store automatically. Without a worker a check ends with HTTP 503.
 - **The JPlag worker uses the host network by default.** Containers get no IPv6 address from Docker's default
   bridge, and the production hosts and the store have only IPv6 addresses. The worker opens no port, so the host
   network exposes nothing. It still runs with a read-only root file system, no capabilities and a memory limit.
+- **The worker has its own Valkey user.** It can only touch `artemis:jplag:*`, see `valkey_jplag_acl_rules` of the
+  `valkey` role. `ACL LOG` shows one denied `EVAL` on a key named `test1` each time a worker connects. The client sends
+  it itself, and the worker runs normally; do not grant that key to silence it.
 - **Versions travel together.** The worker and the cores exchange a versioned format, so update the worker in the same
   run that updates the cores. A check that runs during the switch fails and keeps its previous results.
 - **The renderer is stateless.** Add replicas with `services_node_plantuml_replicas`, or run a second services node and
