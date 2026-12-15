@@ -1,0 +1,48 @@
+---
+- name: Verify the version used for new and existing Weaviate hosts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_become: false
+  tasks:
+    - name: Load Weaviate defaults
+      ansible.builtin.include_vars:
+        file: ../roles/weaviate/defaults/main.yml
+        name: role_defaults
+    - name: Create the fixture directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: test_directory
+    - name: Check the version policy
+      vars:
+        weaviate_working_directory: "{{ test_directory.path }}"
+        weaviate_initial_version: "{{ role_defaults.weaviate_initial_version }}"
+      block:
+        - name: Resolve a new installation
+          ansible.builtin.include_tasks: ../roles/weaviate/tasks/version.yml
+        - name: Check the initial version
+          ansible.builtin.assert:
+            that: weaviate_resolved_version == '1.41.3'
+        - name: Simulate an existing host
+          ansible.builtin.copy:
+            dest: "{{ test_directory.path }}/.env"
+            content: "WEAVIATE_VERSION=1.30.0\n"
+            mode: "0600"
+        - name: Resolve an existing installation
+          ansible.builtin.include_tasks: ../roles/weaviate/tasks/version.yml
+        - name: Keep the old image
+          ansible.builtin.assert:
+            that: weaviate_resolved_version == '1.30.0'
+        - name: Apply an inventory override
+          ansible.builtin.include_tasks: ../roles/weaviate/tasks/version.yml
+          vars:
+            weaviate_build_version: "1.31.1"
+        - name: Prefer the override
+          ansible.builtin.assert:
+            that: weaviate_resolved_version == '1.31.1'
+      always:
+        - name: Remove the fixture directory
+          ansible.builtin.file:
+            path: "{{ test_directory.path }}"
+            state: absent

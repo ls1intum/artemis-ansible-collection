@@ -35,7 +35,7 @@ services:
           memory: {{ weaviate_traefik_memory_limit }}
 
   weaviate:
-    image: cr.weaviate.io/semitechnologies/weaviate:${WEAVIATE_VERSION:-{{ weaviate_build_version }}}
+    image: cr.weaviate.io/semitechnologies/weaviate:${WEAVIATE_VERSION:-{{ weaviate_resolved_version }}}
     container_name: weaviate
     restart: unless-stopped
     security_opt:

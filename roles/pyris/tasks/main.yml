@@ -1,4 +1,14 @@
 ---
+- name: Validate the standalone deployment before changing files
+  ansible.builtin.assert:
+    that:
+      - pyris_standalone_compose_file is match('^/')
+      - pyris_standalone_project_name | default('') | length > 0
+      - pyris_transcription_data_directory | default('') is match('^/')
+      - pyris_build_version is match('^pyris-(main-[a-f0-9]{40}|v[0-9]+[.][0-9]+([.][0-9]+)?)$')
+    fail_msg: Specify a reviewed absolute Compose path, project name, persistent transcription directory and pinned Pyris image.
+  when: pyris_standalone_compose_file is defined
+
 - name: Ensure pyris group {{ pyris_user_group }} exists
   become: true
   group:
@@ -114,7 +124,7 @@
 - name: Copy pyris-docker.sh helper script
   become: true
   template:
-    src: "templates/pyris-docker.sh.j2"
+    src: "{{ 'templates/pyris-standalone.sh.j2' if pyris_standalone_compose_file is defined else 'templates/pyris-docker.sh.j2' }}"
     dest: "{{ pyris_working_directory }}/pyris-docker.sh"
     owner: "{{ pyris_user_name }}"
     group: "{{ pyris_user_group }}"

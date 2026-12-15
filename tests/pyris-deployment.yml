@@ -1,0 +1,88 @@
+---
+- name: Verify the two Pyris layouts without connecting to a deployment host
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    pyris_working_directory: "{{ fixture.path }}"
+    pyris_standalone_project_name: docker
+    pyris_build_version: pyris-v3.10
+    pyris_weaviate_directory: /srv/weaviate
+    pyris_transcription_data_directory: /srv/transcripts
+    proxy_ssl_certificate_path: /srv/cert
+    proxy_ssl_certificate_key_path: /srv/key
+  tasks:
+    - name: Confirm the old environment is preserved by default
+      ansible.builtin.assert:
+        that:
+          - "'PYRIS_TRANSCRIPTION_DATA_DIR' not in lookup('template', '../roles/pyris/templates/docker.env.j2')"
+          - "'WEAVIATE_BIND_ADDRESS' not in lookup('template', '../roles/pyris/templates/docker.env.j2')"
+      vars:
+        pyris_working_directory: /srv/legacy
+
+    - name: Create a deployment fixture
+      ansible.builtin.tempfile:
+        state: directory
+      register: fixture
+
+    - name: Test the operator-selected profile and immutable tags
+      vars:
+        pyris_standalone_compose_file: /srv/compose/pyris-production-external-weaviate.yml
+        revision: abcdef0123456789abcdef0123456789abcdef01
+      block:
+        - name: Render the opt-in helper
+          ansible.builtin.template:
+            src: ../roles/pyris/templates/pyris-standalone.sh.j2
+            dest: "{{ fixture.path }}/pyris-docker.sh"
+            mode: "0700"
+
+        - name: Check that the selected storage is outside the checkout
+          ansible.builtin.assert:
+            that:
+              - "'/srv/transcripts' in lookup('template', '../roles/pyris/templates/docker.env.j2')"
+              - "'127.0.0.1' in lookup('template', '../roles/pyris/templates/docker.env.j2')"
+
+        - name: Record Docker arguments without starting any containers
+          ansible.builtin.copy:
+            dest: "{{ fixture.path }}/docker"
+            mode: "0700"
+            content: |
+              #!/bin/bash
+              echo "$*" >> calls
+              if [[ "$*" == *"config --images" ]]; then
+                echo "ghcr.io/ls1intum/pyris:$PYRIS_DOCKER_TAG"
+              fi
+
+        - name: Check a PR image and reject moving tags and revision mismatches
+          ansible.builtin.command:
+            argv:
+              - /bin/bash
+              - "{{ fixture.path }}/pyris-docker.sh"
+              - restart
+              - "{{ item.tag }}"
+              - "{{ revision }}"
+          environment:
+            PATH: "{{ fixture.path }}:/usr/bin:/bin"
+          register: result
+          failed_when: (result.rc == 0) != item.expected
+          changed_when: false
+          loop:
+            - { tag: "pyris-pr7-{{ revision }}", expected: true }
+            - { tag: "pyris-pr7-0000000000000000000000000000000000000000", expected: false }
+            - { tag: latest, expected: false }
+
+        - name: Confirm only the valid request reached Docker
+          ansible.builtin.assert:
+            that:
+              - calls | length == 3
+              - "'-p docker' in calls[0]"
+              - "pyris_standalone_compose_file in calls[0]"
+              - "'pull pyris-app' in calls[1]"
+              - "'up -d --no-build' in calls[2]"
+          vars:
+            calls: "{{ lookup('file', fixture.path ~ '/calls').splitlines() }}"
+      always:
+        - name: Remove the deployment fixture
+          ansible.builtin.file:
+            path: "{{ fixture.path }}"
+            state: absent

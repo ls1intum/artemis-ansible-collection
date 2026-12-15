@@ -12,7 +12,7 @@ This role sets up a production-ready Weaviate deployment that includes:
 - **Automated Backups**: Configurable scheduled backups with retention policies
 - **Security Features**: API key authentication, IP whitelisting, rate limiting, HTTPS enforcement
 
-The setup is based on the [edutelligence repository](https://github.com/ls1intum/edutelligence) shared Weaviate infrastructure.
+The role includes its own Compose stack, TLS configuration, and backup and restore scripts. You can run it with your own Ansible inventory. For connection settings, see the [Artemis guide](https://docs.artemis.cit.tum.de/admin/global-search-weaviate) and the [Pyris README](https://github.com/ls1intum/Pyris).
 
 ## Prerequisites
 
@@ -66,9 +66,11 @@ Default variables can be found in the [defaults/main.yml](defaults/main.yml) fil
 #### Version and Paths
 
 ```yaml
-weaviate_build_version: "1.30.0"
+weaviate_initial_version: "1.41.3"
 weaviate_working_directory: "/opt/weaviate"
 ```
+
+For a new server the role uses `weaviate_initial_version`. On an existing server it keeps the version recorded in the managed `.env` file. An explicit `weaviate_build_version` in inventory takes precedence in both cases. If you manage data separately or restore an existing volume, pin the corresponding version before running the role.
 
 #### User Management
 
@@ -261,12 +263,12 @@ tail -f /opt/weaviate/backup.log
 
 ## Updating Weaviate
 
-To update Weaviate to a new version:
+Back up the data and verify the backup before upgrading. Follow the [Weaviate upgrade guide](https://docs.weaviate.io/deploy/migration) one minor version at a time, using the latest patch of each minor.
 
 1. **Update the version variable** in your playbook or inventory:
 
    ```yaml
-   weaviate_build_version: "1.31.0"  # New version
+   weaviate_build_version: "1.41.3"  # Example for a server already on the latest 1.40 patch
    ```
 
 2. **Re-run the Ansible playbook**:
@@ -389,7 +391,6 @@ After deployment, the following structure exists:
 
 - [Weaviate Documentation](https://weaviate.io/developers/weaviate)
 - [Traefik Documentation](https://doc.traefik.io/traefik/)
-- [edutelligence Repository](https://github.com/ls1intum/edutelligence) - Source of Weaviate setup
 - [Let's Encrypt Documentation](https://letsencrypt.org/docs/)
 
 ## License

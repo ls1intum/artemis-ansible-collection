@@ -2,6 +2,20 @@
 
 This role installs Pyris on a host. The role supports single node installations via Docker.
 
+## Standalone releases
+
+By default the role continues to use the original `docker/pyris-production.yml` from `pyris_branch`.
+For a standalone release, first install a reviewed checkout on the host outside the directory replaced by
+the legacy wrapper. Set `pyris_standalone_compose_file` to the absolute path of its production file
+under `compose/`. Use the external Weaviate profile if your database is managed separately.
+
+Before switching, record the old project name and absolute paths. Set `pyris_standalone_project_name`,
+`pyris_transcription_data_directory` and `pyris_weaviate_directory` to retain the same data. Pin
+`pyris_build_version` to a published standalone tag from the [Pyris matrix](https://github.com/ls1intum/Pyris#artemis-compatibility).
+The standalone helper accepts only the new Pyris image path. Keep the legacy setup until both that
+image and the matching Compose file are available. The helper uses the administrator's Compose file
+even for test images. It never checks out a pull request on the server.
+
 ## Configuration
 
 To configure the role, you need to set the required variables in your Ansible playbook or inventory. The following variables are required:
