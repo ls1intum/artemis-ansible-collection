@@ -461,6 +461,15 @@ artemis_local_llm_deployment_enabled: false
 #    enabled:
 
 ##############################################################################
+# PlantUML renderer
+##############################################################################
+# Base URL of the stateless PlantUML renderer, sets artemis.plantuml.url. Core nodes and generation workers send every
+# diagram there. Without it Artemis uses http://localhost:8079, which only fits an installation that starts the
+# renderer next to each Artemis process. Point it at the renderer of the services_node role, for example
+# http://[fcfe::a:4]:8079. Plain http is fine on the WireGuard network, which encrypts the hop.
+artemis_plantuml_url: ""
+
+##############################################################################
 # Hyperion Configuration
 ##############################################################################
 # Sets artemis.hyperion.enabled; its models are the hyperion.llm-presets.* assignments.

@@ -1,0 +1,7 @@
+{{ ansible_managed | comment }}
+name: {{ services_node_project_name }}
+
+include:
+{% for file in services_node_compose_files %}
+  - services.d/{{ file }}
+{% endfor %}

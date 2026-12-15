@@ -26,3 +26,7 @@ artemis_jhipster_registry_password: ""
 # to exercise generation in its own catalog, so it uses the catalog of core. Those presets need max-retries 0, on the
 # preset or its endpoint; Artemis checks this on core at startup and on the worker when a run starts.
 ai_worker_llm: "{{ artemis_llm | default({}) }}"
+
+# Base URL of the PlantUML renderer that validates problem-statement diagrams, normally the one of the services_node
+# role, for example http://[fcfe::a:4]:8079. Empty keeps the application default http://localhost:8079.
+ai_worker_plantuml_url: ""

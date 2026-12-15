@@ -27,6 +27,10 @@ artemis:
     {{ ai_worker_llm | to_nice_yaml(indent=2, width=1000) | indent(4) | trim }}
   distributed-data:
     provider: {{ ('redis' if uses_redis else 'hazelcast') | to_json }}
+{% if ai_worker_plantuml_url | length > 0 %}
+  plantuml:
+    url: {{ ai_worker_plantuml_url | to_json }}
+{% endif %}
   aiworker:
     id: {{ ai_worker_id | to_json }}
 {% if ai_worker_sandbox_image | length > 0 %}

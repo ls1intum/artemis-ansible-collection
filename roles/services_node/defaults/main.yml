@@ -1,0 +1,100 @@
+---
+ansible_managed: "Ansible managed: Do not make changes here - they will be overwritten."
+
+##############################################################################
+# Layout
+##############################################################################
+
+# One Compose project for the whole host. `compose.yaml` only lists the files in `services.d/`, one file per service,
+# so a service can be added, changed or removed without touching the others.
+services_node_directory: /opt/services
+services_node_project_name: services
+
+##############################################################################
+# Images
+##############################################################################
+
+# The renderer and the JPlag worker are built from the Artemis repository and tagged like the Artemis image.
+# The JPlag worker and the Artemis core exchange a versioned format, so keep this equal to the version of the cores.
+services_node_artemis_version: "{{ artemis_version }}"
+services_node_image_registry: ghcr.io/ls1intum
+
+# Pull when a tag changed or an image is missing. Use `always` to also pick up a moved tag such as `develop`.
+services_node_pull_policy: missing
+
+##############################################################################
+# Network
+##############################################################################
+
+# The address the renderer listens on. The default is the WireGuard address of the host, so that only members of the
+# cluster reach it (the firewall roles accept everything on wg0 and nothing else). Never bind it to a public address:
+# the renderer has no authentication.
+services_node_bind_address: "{{ wireguard_interface_address }}"
+
+# Wait for the services after the Compose project started
+services_node_wait_retries: 30
+services_node_wait_delay: 5
+
+##############################################################################
+# PlantUML renderer (services/plantuml in the Artemis repository)
+##############################################################################
+
+services_node_plantuml_enabled: true
+
+# The port on `services_node_bind_address`. Set `artemis_plantuml_url` of the cores and `ai_worker_plantuml_url` of
+# the AI workers to `http://[<address>]:<port>`.
+services_node_plantuml_port: 8079
+
+# The renderer replicas sit behind the gateway container, which resolves them by name and balances between them.
+services_node_plantuml_replicas: 1
+services_node_plantuml_cpus: "2"
+services_node_plantuml_memory: 512m
+services_node_plantuml_pids: 64
+
+# The gateway publishes the port. The renderer itself sits on an internal Docker network with no route out, and
+# Docker cannot publish a port from such a network. It forwards only /health, /render/svg, /render/png and
+# /validate, and drops the request headers.
+services_node_gateway_image: docker.io/library/nginx:1.31.8-alpine-slim
+
+##############################################################################
+# JPlag worker (services/jplag in the Artemis repository)
+##############################################################################
+
+# Plagiarism checks of cores with the Redis distributed data provider need at least one worker.
+services_node_jplag_enabled: true
+services_node_jplag_replicas: 1
+
+# The store of the cores. Use the same Valkey host and `rediss://` where the store offers TLS. An IPv6 address needs
+# brackets.
+services_node_jplag_redis_url: "redis://[{{ valkey.host }}]:{{ valkey.port }}"
+# A dedicated ACL user restricted to ~artemis:jplag:*, see the valkey role. Do not reuse the user of the cores: Artemis
+# counts Redis clients whose name starts with `artemis` as nodes, and the worker's name does not.
+services_node_jplag_redis_username: jplag
+services_node_jplag_redis_password: # FIXME
+services_node_jplag_timeout_seconds: 3600
+
+# Each replica runs one analysis at a time in a child JVM.
+services_node_jplag_cpus: "2"
+services_node_jplag_memory: 4g
+services_node_jplag_pids: 256
+
+# The worker opens no port and only dials the store. On a host without IPv6 in Docker, a bridge network cannot reach a
+# store on an IPv6 address, and the production hosts have no IPv4 address. `host` works everywhere. Use `bridge`
+# where the store is reachable over IPv4.
+services_node_jplag_network_mode: host
+
+##############################################################################
+# Further services
+##############################################################################
+
+# More small services, keyed by name. The value is a complete Compose file (a mapping with `services:` and, if needed,
+# `networks:` and `volumes:`), written to services.d/<name>.yml. Compose merges the files into one project, so give
+# services, networks and volumes names that no other file uses.
+#
+#   services_node_extra_services:
+#     hello:
+#       services:
+#         hello:
+#           image: docker.io/library/hello-world:latest
+#           restart: unless-stopped
+services_node_extra_services: {}

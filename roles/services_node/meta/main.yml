@@ -1,0 +1,21 @@
+---
+galaxy_info:
+  author: ls1intum
+  description: Run small Artemis companion services (PlantUML renderer, JPlag worker, ...) with Docker Compose on one host
+  company: TUM Applied Education Technologies
+
+  license: MIT
+
+  min_ansible_version: "2.9"
+
+  galaxy_tags:
+    - artemis
+    - docker
+    - compose
+    - plantuml
+    - jplag
+
+dependencies: []
+
+# Docker Engine with the Compose plugin (v2.20 or newer, for `include`) must already be installed, for example with
+# geerlingguy.docker and `docker_install_compose: true`. This role does not manage Docker itself.

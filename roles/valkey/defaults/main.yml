@@ -144,6 +144,12 @@ valkey_artemis_acl_rules: >-
   +client -client|kill -client|pause -client|unpause
   -client|unblock -client|no-evict -client|no-touch
 
+# JPlag worker user, created only when a password is set. It may touch nothing but the keys of the plagiarism queue.
+# Give the same name and password to services_node_jplag_redis_username and services_node_jplag_redis_password.
+valkey_jplag_username: jplag
+valkey_jplag_password: ""
+valkey_jplag_acl_rules: "~artemis:jplag:* +@all -@dangerous +info"
+
 # Administrative user: everything. Valkey has no source-address ACL, so this is a
 # privilege boundary, not a network boundary - see README.md.
 valkey_admin_acl_rules: "~* &* +@all"

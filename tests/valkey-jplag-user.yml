@@ -1,0 +1,46 @@
+---
+- name: Verify the ACL user of the JPlag worker in the Valkey configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_become: false
+    ansible_architecture: x86_64
+    wireguard_interface_address: "fcfe:0:0:0:0:0:b:3"
+  tasks:
+    - name: Load the defaults of the role
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../roles/valkey/defaults/main.yml"
+
+    # set_fact outranks include_vars, so these replace the FIXME placeholders of the defaults
+    - name: Set the connection details of the cluster
+      ansible.builtin.set_fact:
+        valkey:
+          username: artemis
+          password: app-password
+          admin_username: admin
+          admin_password: admin-password
+          port: 6379
+
+    - name: Render the configuration without a worker password
+      ansible.builtin.set_fact:
+        without_worker: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../roles/valkey/templates/valkey.conf.j2') }}"
+
+    - name: Set a worker password
+      ansible.builtin.set_fact:
+        valkey_jplag_password: worker-password
+
+    - name: Render the configuration with a worker password
+      ansible.builtin.set_fact:
+        with_worker: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../roles/valkey/templates/valkey.conf.j2') }}"
+
+    - name: Verify that the worker user exists only with a password and is confined to its keys
+      ansible.builtin.assert:
+        that:
+          - "'user jplag' not in without_worker"
+          - "'worker-password' not in without_worker"
+          - "'user jplag on >worker-password ~artemis:jplag:* +@all -@dangerous +info' in with_worker.splitlines()"
+          - "'user artemis on >app-password' in with_worker"
+          # The application and administrative users are unchanged
+          - with_worker.splitlines() | select('match', '^user (artemis|admin) ') | list | length == 2
+          - without_worker.splitlines() | select('match', '^user (artemis|admin) ') | list | length == 2

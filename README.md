@@ -79,6 +79,8 @@ Artemis components are installed on different hosts. Currently the following com
 - Valkey (1)
 - Shared Storage Provider (1)
 - Database (1)
+- Services node (0..n): runs the PlantUML renderer and the JPlag worker with Docker Compose, see the
+  [`services_node` role](roles/services_node/README.md). It is not an upstream of the reverse proxy.
 
 This setup allows to scale Artemis to support many concurrent users.
 
