@@ -57,7 +57,7 @@ user default off #{{ (valkey.admin_password ~ '/default-user') | hash('sha256') 
 # Artemis application user - no administrative or destructive commands.
 user {{ valkey.username }} on >{{ valkey.password }} {{ valkey_artemis_acl_rules }}
 
-{% if valkey_jplag_password | length > 0 %}
+{% if valkey_jplag_password | default('', true) | length > 0 %}
 # JPlag worker user - confined to the keys of the plagiarism queue, so a worker host cannot read the build queue,
 # the caches or the websocket bookkeeping. Its client name must not start with `artemis`, or Artemis counts the
 # worker as a node.

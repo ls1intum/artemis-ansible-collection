@@ -39,7 +39,11 @@
         that:
           - "'user jplag' not in without_worker"
           - "'worker-password' not in without_worker"
-          - "'user jplag on >worker-password ~artemis:jplag:* +@all -@dangerous +info' in with_worker.splitlines()"
+          - >-
+            'user jplag on >worker-password resetchannels ~artemis:jplag:* +@all -@admin -@dangerous
+            -function -script|flush -script|kill -script|debug +info' in with_worker.splitlines()
+          # A vault secret without the password (None) creates no user
+          - "'user jplag' not in lookup('ansible.builtin.template', playbook_dir ~ '/../roles/valkey/templates/valkey.conf.j2', template_vars={'valkey_jplag_password': none})"
           - "'user artemis on >app-password' in with_worker"
           # The application and administrative users are unchanged
           - with_worker.splitlines() | select('match', '^user (artemis|admin) ') | list | length == 2
