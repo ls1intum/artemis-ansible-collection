@@ -58,7 +58,7 @@
             argv:
               - /bin/bash
               - "{{ fixture.path }}/pyris-docker.sh"
-              - restart
+              - standalone-restart
               - "{{ item.tag }}"
               - "{{ revision }}"
           environment:

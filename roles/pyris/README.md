@@ -9,8 +9,17 @@ For a standalone release, first install a reviewed checkout on the host outside 
 the legacy wrapper. Set `pyris_standalone_compose_file` to the absolute path of its production file
 under `compose/`. Use the external Weaviate profile if your database is managed separately.
 
+Do not pass a standalone `pyris-*` tag to the legacy wrapper. Its entry point only works with legacy images.
+Enable test deployment only after installing the standalone helper and a profile that selects the new image path.
+
+**Back up and verify Weaviate first.** Legacy Pyris bundled Weaviate 1.25.3. The imported profile uses
+1.37.9. Never mount the older database directly in the newer container. Restore a backup into a separate
+directory and follow the [upgrade guide](https://docs.weaviate.io/deploy/migration) one minor version at
+a time. Check the restored data and keep the original snapshot for rollback. A separately managed database
+stays on its own host.
+
 Before switching, record the old project name and absolute paths. Set `pyris_standalone_project_name`,
-`pyris_transcription_data_directory` and `pyris_weaviate_directory` to retain the same data. Pin
+`pyris_transcription_data_directory` and, for the bundled service, `pyris_weaviate_directory` to the verified compatible data paths. Pin
 `pyris_build_version` to a published standalone tag from the [Pyris matrix](https://github.com/ls1intum/Pyris#artemis-compatibility).
 The standalone helper accepts only the new Pyris image path. Keep the legacy setup until both that
 image and the matching Compose file are available. The helper uses the administrator's Compose file

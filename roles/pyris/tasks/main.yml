@@ -1,4 +1,10 @@
 ---
+- name: Reject standalone images with the legacy application entry point
+  ansible.builtin.assert:
+    that: not (pyris_build_version is match('^pyris-'))
+    fail_msg: Standalone images require a matching standalone Compose profile. Keep the existing image on legacy hosts.
+  when: pyris_standalone_compose_file is not defined
+
 - name: Validate the standalone deployment before changing files
   ansible.builtin.assert:
     that:

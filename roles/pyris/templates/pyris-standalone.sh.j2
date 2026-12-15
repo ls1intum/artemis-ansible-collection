@@ -11,7 +11,7 @@ compose() {
 }
 
 case "${1:-}" in
-  start|restart)
+  start|restart|standalone-restart)
     tag=${2:?an explicit Pyris image tag is required}
     case "$tag" in
       pyris-pr*)
