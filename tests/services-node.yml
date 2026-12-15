@@ -1,0 +1,150 @@
+---
+- name: Verify the files that the services_node role renders
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_become: false
+    artemis_version: "10.6"
+    wireguard_interface_address: "fcfe:0:0:0:0:0:a:4"
+    valkey:
+      host: "fcfe:0:0:0:0:0:b:3"
+      port: 6379
+    services_node_jplag_redis_password: fixture-password
+    services_node_extra_services:
+      hello:
+        services:
+          hello:
+            image: docker.io/library/hello-world:latest
+            restart: unless-stopped
+  tasks:
+    - name: Load the defaults and derived variables of the role
+      ansible.builtin.include_role:
+        name: services_node
+        tasks_from: validate
+        public: true
+
+    - name: Create the fixture directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: test_directory
+
+    - name: Render every file
+      block:
+        - name: Render the files of the services
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../roles/services_node/templates/{{ item.src }}"
+            dest: "{{ test_directory.path }}/{{ item.dest }}"
+            mode: "0600"
+          loop: "{{ services_node_templates }}"
+          loop_control:
+            label: "{{ item.dest }}"
+
+        - name: Render the project file
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../roles/services_node/templates/compose.yaml.j2"
+            dest: "{{ test_directory.path }}/compose.yaml"
+            mode: "0600"
+
+        - name: Render the file of a further service
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../roles/services_node/templates/extra-service.yml.j2"
+            dest: "{{ test_directory.path }}/hello.yml"
+            mode: "0600"
+          vars:
+            item: hello
+
+        - name: Read the rendered files
+          ansible.builtin.slurp:
+            src: "{{ test_directory.path }}/{{ item }}"
+          register: rendered
+          loop: [compose.yaml, plantuml.yml, jplag.yml, jplag.env, hello.yml, plantuml-gateway.conf]
+
+        - name: Parse the Compose files
+          ansible.builtin.set_fact:
+            files: "{{ files | default({}) | combine({item.item: (item.content | b64decode)}) }}"
+            project: "{{ (rendered.results | selectattr('item', 'eq', 'compose.yaml') | first).content | b64decode | from_yaml }}"
+            plantuml: "{{ (rendered.results | selectattr('item', 'eq', 'plantuml.yml') | first).content | b64decode | from_yaml }}"
+            jplag: "{{ (rendered.results | selectattr('item', 'eq', 'jplag.yml') | first).content | b64decode | from_yaml }}"
+            hello: "{{ (rendered.results | selectattr('item', 'eq', 'hello.yml') | first).content | b64decode | from_yaml }}"
+          loop: "{{ rendered.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+
+        - name: Verify the project file
+          ansible.builtin.assert:
+            that:
+              - project.name == 'services'
+              - project.include == ['services.d/plantuml.yml', 'services.d/jplag.yml', 'services.d/hello.yml']
+
+        - name: Verify the renderer is published on the WireGuard address only
+          ansible.builtin.assert:
+            that:
+              - plantuml.services['plantuml-gateway'].ports == ['[fcfe:0:0:0:0:0:a:4]:8079:8080']
+              - plantuml.services.plantuml.image == 'ghcr.io/ls1intum/artemis-plantuml:10.6'
+              - plantuml.services.plantuml.ports is not defined
+              - plantuml.networks.diagrams.internal
+              - plantuml.services.plantuml.read_only
+              - plantuml.services.plantuml.cap_drop == ['ALL']
+
+        - name: Verify the worker image, network and credentials
+          ansible.builtin.assert:
+            that:
+              - jplag.services.jplag.image == 'ghcr.io/ls1intum/artemis-jplag:10.6'
+              - jplag.services.jplag.network_mode == 'host'
+              - jplag.services.jplag.ports is not defined
+              - "'JPLAG_REDIS_URL=\\'redis://[fcfe:0:0:0:0:0:b:3]:6379\\'' in files['jplag.env']"
+              - "'JPLAG_REDIS_USERNAME=\\'jplag\\'' in files['jplag.env']"
+              - "'fixture-password' not in files['jplag.yml']"
+
+        - name: Verify the gateway forwards only the renderer routes
+          ansible.builtin.assert:
+            that:
+              - "'location ~ ^/(health|render/(svg|png)|validate)$' in files['plantuml-gateway.conf']"
+              - "'location / { return 404; }' in files['plantuml-gateway.conf']"
+
+        - name: Verify a further service is passed through
+          ansible.builtin.assert:
+            that: hello.services.hello.image == 'docker.io/library/hello-world:latest'
+
+        - name: Verify the derived file lists
+          ansible.builtin.assert:
+            that:
+              - services_node_kept_files | sort == ['hello.yml', 'jplag.env', 'jplag.yml', 'plantuml-gateway.conf', 'plantuml.yml']
+              - services_node_bind_host == '[fcfe:0:0:0:0:0:a:4]'
+
+        - name: Verify an IPv4 address is not bracketed
+          ansible.builtin.assert:
+            that: services_node_bind_host == '10.0.0.5'
+          vars:
+            services_node_bind_address: 10.0.0.5
+
+        - name: Verify a disabled service leaves the lists
+          ansible.builtin.assert:
+            that:
+              - services_node_compose_files == ['hello.yml']
+              - "'jplag.env' not in services_node_kept_files"
+          vars:
+            services_node_plantuml_enabled: false
+            services_node_jplag_enabled: false
+
+        - name: Verify that a quote in the store password is refused
+          block:
+            - name: Validate a password with a quote
+              ansible.builtin.include_role:
+                name: services_node
+                tasks_from: validate
+              vars:
+                services_node_jplag_redis_password: "it's"
+            - name: Fail when the validation passed
+              ansible.builtin.fail:
+                msg: UNEXPECTED PASS of the validation
+          rescue:
+            - name: Check that the validation was what failed
+              ansible.builtin.assert:
+                that: "'needs services_node_jplag_redis_password' in ansible_failed_result.msg | default('')"
+      always:
+        - name: Remove the fixture directory
+          ansible.builtin.file:
+            path: "{{ test_directory.path }}"
+            state: absent

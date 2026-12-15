@@ -18,6 +18,7 @@
     artemis_operator_name: Example operator
     artemis_operator_admin_name: Example administrator
     artemis_university_name: Example university
+    artemis_plantuml_url: "http://[fcfe::a:4]:8079"
     version_control:
       localvc:
         url: https://artemis.example.org
@@ -75,6 +76,8 @@
           ansible.builtin.assert:
             that:
               - runner_lines | sort == expected_runner | sort
+              - >-
+                "ARTEMIS_PLANTUML_URL='http://[fcfe::a:4]:8079'" in combined_lines
               - runner_lines | difference(combined_lines) | length == 0
               - >-
                 "JHIPSTER_SECURITY_AUTHENTICATION_JWT_BASE64SECRET='fixture-jwt'" in combined_lines

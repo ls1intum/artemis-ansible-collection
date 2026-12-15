@@ -1,0 +1,98 @@
+---
+- name: Validate the services node configuration
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Check the Docker Compose version
+  ansible.builtin.command: docker compose version --short
+  register: services_node_compose_version
+  changed_when: false
+  become: true
+
+- name: Require Docker Compose 2.20 or newer
+  ansible.builtin.assert:
+    that: services_node_compose_version.stdout | trim | regex_replace('^v', '') is version('2.20', '>=')
+    fail_msg: >-
+      Docker Compose {{ services_node_compose_version.stdout | trim }} is too old. This role includes one Compose file
+      per service, which needs 2.20. Install the compose plugin, for example with geerlingguy.docker and
+      docker_install_compose: true.
+
+- name: Create the services directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ services_node_directory }}"
+    - "{{ services_node_directory }}/services.d"
+  become: true
+
+- name: Write the file of each service
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ services_node_directory }}/services.d/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode | default('0640') }}"
+  loop: "{{ services_node_templates }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  become: true
+  no_log: "{{ item.secret | default(false) }}"
+
+- name: Write the files of the further services
+  ansible.builtin.template:
+    src: extra-service.yml.j2
+    dest: "{{ services_node_directory }}/services.d/{{ item }}.yml"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: "{{ services_node_extra_services.keys() | list }}"
+  become: true
+
+- name: Find the files in services.d
+  ansible.builtin.find:
+    paths: "{{ services_node_directory }}/services.d"
+    file_type: file
+  register: services_node_present_files
+  become: true
+
+# A service that was disabled or removed from services_node_extra_services must also disappear from the host, or
+# Compose keeps it in the project. Only files below services.d are touched.
+- name: Remove the files of services that are no longer configured
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ services_node_present_files.files | map(attribute='path') | map('basename') | difference(services_node_kept_files) | map('regex_replace', '^', services_node_directory ~ '/services.d/') | list }}"
+  become: true
+
+- name: Write the project file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ services_node_directory }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0640"
+  become: true
+
+- name: Start the services
+  community.docker.docker_compose_v2:
+    project_src: "{{ services_node_directory }}"
+    files: [compose.yaml]
+    state: present
+    pull: "{{ services_node_pull_policy }}"
+    remove_orphans: true
+    wait: true
+    wait_timeout: 180
+  become: true
+
+- name: Wait for the PlantUML renderer to answer through its gateway
+  ansible.builtin.uri:
+    url: "http://{{ services_node_bind_host }}:{{ services_node_plantuml_port }}/health"
+    status_code: 200
+  register: services_node_plantuml_health
+  retries: "{{ services_node_wait_retries }}"
+  delay: "{{ services_node_wait_delay }}"
+  until: services_node_plantuml_health.status == 200
+  when: services_node_plantuml_enabled | bool

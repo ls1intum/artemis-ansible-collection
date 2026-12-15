@@ -1,0 +1,44 @@
+{{ ansible_managed | comment }}
+# The stateless PlantUML renderer. Same topology as deployment/docker/plantuml-local.yml in the Artemis repository:
+# the renderer sits on an internal network and a small gateway publishes the one port.
+services:
+  plantuml:
+    image: {{ services_node_image_registry }}/artemis-plantuml:{{ services_node_artemis_version }}
+    pull_policy: {{ services_node_pull_policy }}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: {{ services_node_plantuml_cpus }}
+    mem_limit: {{ services_node_plantuml_memory }}
+    pids_limit: {{ services_node_plantuml_pids }}
+    deploy:
+      replicas: {{ services_node_plantuml_replicas }}
+    networks:
+      diagrams:
+        aliases: [plantuml]
+
+  plantuml-gateway:
+    image: {{ services_node_gateway_image }}
+    pull_policy: {{ services_node_pull_policy }}
+    depends_on:
+      plantuml:
+        condition: service_healthy
+    entrypoint: [nginx, -g, "daemon off;"]
+    user: "101:101"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=8m,noexec,nosuid,nodev"]
+    mem_limit: 32m
+    pids_limit: 16
+    ports:
+      - "{{ services_node_bind_host }}:{{ services_node_plantuml_port }}:8080"
+    networks: [default, diagrams]
+    volumes:
+      - ./plantuml-gateway.conf:/etc/nginx/nginx.conf:ro
+
+networks:
+  diagrams:
+    internal: true

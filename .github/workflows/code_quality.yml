@@ -41,6 +41,14 @@ jobs:
       - name: Verify OIDC ID token signature configuration
         run: ansible-playbook -i localhost, tests/artemis-oidc-signatures.yml
 
+      - name: Verify the PlantUML renderer URL of cores and AI workers
+        run: ansible-playbook -i localhost, tests/artemis-plantuml-url.yml
+      - name: Verify the services node role
+        env:
+          ANSIBLE_ROLES_PATH: ./roles
+        run: ansible-playbook -i localhost, tests/services-node.yml
+      - name: Verify the Valkey ACL user of the JPlag worker
+        run: ansible-playbook -i localhost, tests/valkey-jplag-user.yml
       - name: Verify role-specific Docker environment files
         env:
           ANSIBLE_ROLES_PATH: ./roles

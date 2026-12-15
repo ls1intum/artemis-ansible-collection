@@ -1,0 +1,28 @@
+---
+# Derived from the defaults. Not meant to be overridden.
+
+# A published IPv6 address needs brackets in the ports syntax and in URLs
+services_node_bind_host: "{{ ('[' ~ services_node_bind_address ~ ']') if ':' in (services_node_bind_address | string) else services_node_bind_address }}"
+
+services_node_plantuml_templates:
+  - { src: plantuml.yml.j2, dest: plantuml.yml }
+  - { src: plantuml-gateway.conf.j2, dest: plantuml-gateway.conf }
+
+services_node_jplag_templates:
+  - { src: jplag.yml.j2, dest: jplag.yml }
+  - { src: jplag.env.j2, dest: jplag.env, mode: "0600", secret: true }
+
+services_node_templates: >-
+  {{ (services_node_plantuml_templates if services_node_plantuml_enabled | bool else [])
+     + (services_node_jplag_templates if services_node_jplag_enabled | bool else []) }}
+
+services_node_extra_files: "{{ services_node_extra_services.keys() | list | map('regex_replace', '$', '.yml') | list }}"
+
+# The Compose files that the project includes
+services_node_compose_files: >-
+  {{ (['plantuml.yml'] if services_node_plantuml_enabled | bool else [])
+     + (['jplag.yml'] if services_node_jplag_enabled | bool else [])
+     + services_node_extra_files }}
+
+# Everything that belongs in services.d. Other files there are removed.
+services_node_kept_files: "{{ services_node_templates | map(attribute='dest') | list + services_node_extra_files }}"
