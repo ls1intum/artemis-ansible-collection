@@ -1,0 +1,39 @@
+{{ ansible_managed | comment }}
+{# Rendered as application-prod.yml on an AI worker node. The worker executable's bundled config/application-aiworker.yml
+   turns off the web server, the database and JPA; this file adds only what is specific to the installation. #}
+
+spring:
+  data:
+    redis:
+      host: {{ valkey.host | to_json }}
+      port: {{ valkey.port | int }}
+      username: {{ valkey.username | to_json }}
+      password: {{ valkey.password | to_json }}
+      client-name: {{ artemis_valkey_client_name | to_json }}
+
+artemis:
+  distributed-data:
+    provider: redis
+{% if artemis_llm | default({}, true) | length > 0 %}
+  # The catalog of core: core sends the preset of a generation run by name and the worker resolves it here.
+  llm:
+    {{ artemis_llm | to_nice_yaml(indent=2, width=1000) | indent(4) | trim }}
+{% endif %}
+  aiworker:
+    id: {{ artemis_aiworker_id | to_json }}
+{% if artemis_aiworker_sandbox_image | length > 0 %}
+    image: {{ artemis_aiworker_sandbox_image | to_json }}
+{% endif %}
+    runtime: {{ artemis_aiworker_runtime | to_json }}
+    max-concurrent-executions: {{ artemis_aiworker_slots | int }}
+    memory-bytes: {{ artemis_aiworker_sandbox_memory_bytes | int }}
+    cpu-quota: {{ artemis_aiworker_sandbox_cpu_quota | int }}
+    pids: {{ artemis_aiworker_sandbox_pids | int }}
+    shutdown-timeout: PT2M
+  telemetry:
+    gen-ai:
+      capture-content: false
+
+logging:
+  file:
+    name: '{{ artemis_working_directory }}/artemis.log'

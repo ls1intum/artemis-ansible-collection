@@ -102,9 +102,9 @@
     name: "{{ artemis_user_name }}"
     groups: docker
     append: true
-  when:
-    - continuous_integration.localci is defined
-    - is_build_agent is defined and (is_build_agent | bool)
+  when: >-
+    (continuous_integration.localci is defined and is_build_agent is defined and (is_build_agent | bool))
+    or (artemis_is_aiworker | bool)
 
 - include_tasks: generate_ssh_keys.yml
   when:

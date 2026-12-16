@@ -36,6 +36,8 @@ jobs:
         run: ansible-playbook -i localhost, tests/artemis-sharing.yml
       - name: Verify the LLM catalog and preset assignments
         run: ansible-playbook -i localhost, tests/artemis-llm.yml
+      - name: Verify the AI worker node
+        run: ansible-playbook -i localhost, tests/artemis-ai-worker.yml
       - name: Verify the Smart Quizzes startup default
         run: ansible-playbook -i localhost, tests/artemis-smart-quizzes.yml
       - name: Verify OIDC ID token signature configuration

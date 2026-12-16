@@ -37,14 +37,17 @@
 - name: Validate generation coordination settings before deployment
   ansible.builtin.import_tasks: ai_worker_validation.yml
 
+- name: Validate the AI worker node
+  ansible.builtin.include_tasks: ai_worker_node_checks.yml
+  when: artemis_is_aiworker | bool
+
 # Check if variables are set correctly
 - include_tasks: variable_checks.yml
   when: (setup_system | bool) or (update_artemis_config | bool)
 
 - include_tasks: node_checks.yml
   when:
-    - continuous_integration.localci is defined
-    - is_build_agent is defined and (is_build_agent | bool)
+    - (continuous_integration.localci is defined and is_build_agent is defined and (is_build_agent | bool)) or (artemis_is_aiworker | bool)
     - (setup_system | bool) or (update_artemis_config | bool)
 
 # Create Artemis and (if desired) deployment users.

@@ -1,8 +1,9 @@
 ---
+# An AI worker node gets its own, much smaller configuration under the same name, which Spring reads for the prod profile.
 - name: Copy application-prod.yml to artemis directory
   become: true
   template:
-    src: "templates/application-prod.yml.j2"
+    src: "templates/{{ 'application-aiworker.yml.j2' if artemis_is_aiworker | bool else 'application-prod.yml.j2' }}"
     dest: "{{ artemis_working_directory }}/application-prod.yml"
     owner: "{{ artemis_user_name }}"
     group: "{{ artemis_user_group }}"
