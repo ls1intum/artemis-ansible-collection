@@ -1,5 +1,6 @@
 ---
-weaviate_build_version: "1.30.0"
+# Set weaviate_build_version in inventory to override the installed version.
+weaviate_initial_version: "1.41.3"
 weaviate_working_directory: "/opt/weaviate"
 weaviate_data_directory: "{{ weaviate_working_directory }}/data"
 weaviate_traefik_directory: "{{ weaviate_working_directory }}/traefik"
