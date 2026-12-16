@@ -16,11 +16,14 @@
 - name: Check the WAR variant
   ansible.builtin.assert:
     that:
-      - artemis_war_variant in ['auto', 'universal', 'core', 'buildagent']
+      - artemis_war_variant in ['auto', 'universal', 'core', 'buildagent', 'aiworker']
       - artemis_computed_war_variant != 'none'
+      - artemis_computed_war_variant in ['universal', 'aiworker'] or not (artemis_is_aiworker | bool)
+      - artemis_computed_war_variant != 'aiworker' or artemis_is_aiworker | bool
     fail_msg: >-
-      artemis_war_variant must be auto, universal, core or buildagent. With auto, {{ inventory_hostname }} must be a
-      core node, a build agent or both (it resolves to {{ artemis_computed_war_variant }}).
+      artemis_war_variant must be auto, universal, core, buildagent or aiworker. With auto, {{ inventory_hostname }} must
+      be a core node, a build agent, both, or an AI worker (it resolves to {{ artemis_computed_war_variant }}). An AI worker
+      node runs the aiworker or the universal WAR, and only an AI worker node runs the aiworker WAR.
 
 # A directory holds one executable per variant. A path to a WAR is used as given.
 - name: Check whether the local source is a directory of executables

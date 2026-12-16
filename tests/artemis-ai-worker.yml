@@ -1,0 +1,166 @@
+---
+- name: Verify the AI worker node
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../roles/artemis/defaults/main.yml
+  tasks:
+    # Block variables, because the role defaults read through vars_files take precedence over play variables.
+    - name: Check a worker node
+      vars:
+        artemis_is_aiworker: true
+        artemis_aiworker_id: worker-1
+        artemis_aiworker_slots: 2
+        # A worker inherits the localci settings of its environment; it must not become a core node or a build agent.
+        continuous_integration:
+          localci:
+            is_core_node: false
+            is_build_agent: false
+        valkey: { host: 10.0.0.5, port: 6379, username: artemis, password: "secret: with colon" }
+        artemis_llm:
+          endpoints:
+            logos: { base-url: https://logos.example.org/v1, api-key: "key: with colon" }
+          presets:
+            large: { endpoint: logos, model: gpt-6.1-terra, api: responses, max-retries: 0 }
+        config: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-aiworker.yml.j2') | from_yaml }}"
+      block:
+        - name: Run only the aiworker profile from the worker WAR
+          ansible.builtin.assert:
+            that:
+              - artemis_spring_profiles == 'prod,aiworker'
+              - not artemis_computed_is_core_node
+              - not artemis_computed_is_build_agent
+              - artemis_war_filename == 'Artemis-aiworker.war'
+            fail_msg: "{{ artemis_spring_profiles }} / {{ artemis_war_filename }}"
+          vars:
+            artemis_war_variant: auto
+
+        - name: Render the worker configuration
+          ansible.builtin.assert:
+            that:
+              - "config.spring.data.redis.password == 'secret: with colon'"
+              - config.spring.data.redis['client-name'] == 'artemis-aiworker-worker-1'
+              - config.artemis['distributed-data'].provider == 'redis'
+              - config.artemis.llm == artemis_llm
+              - config.artemis.aiworker.id == 'worker-1'
+              - config.artemis.aiworker['max-concurrent-executions'] == 2
+              - "'image' not in config.artemis.aiworker"
+              - "'datasource' not in config.spring"
+
+        - name: Give the worker JVM its own heap and leave the rest of the host to the sandboxes
+          ansible.builtin.assert:
+            that:
+              - "'-Xmx2048m' in unit"
+              - "'--spring.profiles.active=prod,aiworker' in unit"
+          vars:
+            unit: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/artemis.service.j2') }}"
+            ansible_facts: { processor_vcpus: 4, memory_mb: { real: { total: 16000 } } }
+
+        - name: Accept the worker node
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+
+        - name: Reject a Docker host
+          vars:
+            use_docker: true
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a Docker host
+              ansible.builtin.fail:
+                msg: The checks accepted a Docker host
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined
+
+        - name: Reject a missing worker ID
+          vars:
+            artemis_aiworker_id: ""
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a missing worker ID
+              ansible.builtin.fail:
+                msg: The checks accepted a missing worker ID
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined
+
+        - name: Reject a latest sandbox tag
+          vars:
+            artemis_aiworker_sandbox_image: "ghcr.io/ls1intum/artemis-hyperion-sandbox:latest"
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a latest sandbox tag
+              ansible.builtin.fail:
+                msg: The checks accepted a latest sandbox tag
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined
+
+        - name: Reject a missing valkey connection
+          vars:
+            valkey: null
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a missing valkey connection
+              ansible.builtin.fail:
+                msg: The checks accepted a missing valkey connection
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined
+
+        - name: Reject a missing LLM catalog
+          vars:
+            artemis_llm: {}
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a missing LLM catalog
+              ansible.builtin.fail:
+                msg: The checks accepted a missing LLM catalog
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined
+
+        - name: Reject a worker that is also a build agent
+          vars:
+            continuous_integration: { localci: { is_build_agent: true } }
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a worker that is also a build agent
+              ansible.builtin.fail:
+                msg: The checks accepted a worker that is also a build agent
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined
+
+        - name: Reject a variable of the former ai_worker role
+          vars:
+            ai_worker_slots: 1
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a variable of the former ai_worker role
+              ansible.builtin.fail:
+                msg: The checks accepted a variable of the former ai_worker role
+              register: ai_worker_accepted
+          rescue:
+            - name: Verify that the worker checks stopped the role
+              ansible.builtin.assert:
+                that: ai_worker_accepted is not defined

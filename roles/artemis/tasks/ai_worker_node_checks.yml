@@ -1,0 +1,56 @@
+---
+# The worker ran from a role of its own before it became a node type of this role. Its variables are no longer read.
+- name: Check that the variables of the former ai_worker role are not used
+  ansible.builtin.fail:
+    msg: >-
+      The ai_worker role was merged into the artemis role and these variables are no longer read: {{ old_variables | join(', ') }}.
+      Set artemis_is_aiworker: true and use the artemis_aiworker_* variables, see "AI worker nodes" in the README of this role.
+  vars:
+    old_variables: "{{ query('ansible.builtin.varnames', '^ai_worker_') }}"
+  when: old_variables | length > 0
+
+- name: Check the AI worker node
+  ansible.builtin.assert:
+    that:
+      - not (use_docker | bool)
+      - not (continuous_integration.localci.is_core_node | default(false))
+      - not (continuous_integration.localci.is_build_agent | default(false))
+      - artemis_aiworker_id is match('^[a-zA-Z0-9_-]{1,64}$')
+      - artemis_aiworker_slots is integer
+      - artemis_aiworker_slots | int >= 1
+      - artemis_aiworker_slots | int <= 16
+      - artemis_aiworker_heap_mb | int > 0
+      - artemis_aiworker_sandbox_memory_bytes | int > 0
+      - artemis_aiworker_sandbox_cpu_quota | int > 0
+      - artemis_aiworker_sandbox_pids | int > 0
+      - artemis_aiworker_runtime | length > 0
+      - >-
+        artemis_aiworker_sandbox_image | length == 0 or artemis_aiworker_sandbox_image
+        is match('^(?!sha256:)[^\s@]*[^\s@:](?::(?!latest$)[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[a-f0-9]{64})\Z')
+    fail_msg: >-
+      An AI worker node is a systemd node (use_docker false) that is neither a core node nor a build agent. It needs an
+      artemis_aiworker_id of letters, digits, - and _, 1 to 16 slots, positive sandbox limits and, if set, a sandbox image
+      with a versioned tag other than latest or a registry digest.
+
+# Artemis 10.9 removed Hazelcast, and a worker in its own JVM cannot share the in-process Local provider with core.
+- name: Check that the AI worker node reaches core through valkey
+  ansible.builtin.assert:
+    that:
+      - valkey is defined and valkey is not none
+      - valkey.host | default('') | length > 0
+      - valkey.port | default(0) | int > 0
+      - valkey.username | default('') | length > 0
+      - valkey.password | default('') | length > 0
+    fail_msg: An AI worker node needs the valkey connection (host, port, username, password) of the core nodes.
+  no_log: true
+
+- name: Check that the AI worker node has the LLM catalog of core
+  ansible.builtin.assert:
+    that:
+      - artemis_llm | default({}, true) is mapping
+      - (artemis_llm | default({}, true)).endpoints | default({}, true) | length > 0
+      - (artemis_llm | default({}, true)).presets | default({}, true) | length > 0
+    fail_msg: >-
+      An AI worker node needs the artemis_llm catalog of core (endpoints and presets): core sends the preset of a generation
+      run by name. Keep the API keys in Ansible Vault.
+  no_log: true

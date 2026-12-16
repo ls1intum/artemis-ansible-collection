@@ -109,12 +109,14 @@ artemis_ssh_key_path: /opt/keys
 artemis_build_version: "{{ artemis_version }}"
 # Optional release for version-dependent checks when artemis_version is a local WAR path or a branch tag, e.g. "10.8".
 #artemis_release_version: "10.8"
-# Executable a systemd node runs: universal (Artemis.war), core (Artemis-core.war), buildagent (Artemis-buildagent.war)
-# or auto. auto picks core or buildagent from continuous_integration.localci, and the universal WAR for a node that
-# runs both profiles. Only releases that publish the role WARs support core, buildagent and auto.
+# Executable a systemd node runs: universal (Artemis.war), core (Artemis-core.war), buildagent (Artemis-buildagent.war),
+# aiworker (Artemis-aiworker.war) or auto. auto picks aiworker for an AI worker node, core or buildagent from
+# continuous_integration.localci, and the universal WAR for a node that runs both. Only releases that publish the role
+# WARs support core, buildagent, aiworker and auto; Artemis-aiworker.war is published from Artemis 10.9 on.
 artemis_war_variant: universal
 artemis_war_filename: >-
-  {{ {'universal': 'Artemis.war', 'core': 'Artemis-core.war', 'buildagent': 'Artemis-buildagent.war'}[artemis_computed_war_variant] }}
+  {{ {'universal': 'Artemis.war', 'core': 'Artemis-core.war', 'buildagent': 'Artemis-buildagent.war',
+      'aiworker': 'Artemis-aiworker.war'}[artemis_computed_war_variant] }}
 artemis_war_release_base: "https://github.com/ls1intum/Artemis/releases/download/{{ artemis_version }}"
 artemis_war_url: "{{ artemis_war_release_base }}/{{ artemis_war_filename }}"
 # Optional sha256:<64 hex digits>. Without it, the role reads the digest from the SHA256SUMS manifest of the release,
@@ -384,8 +386,9 @@ artemis_agent_access_max_lifetime_in_days: 90
 #  password:
 
 # The node's identity in Redis. Artemis also shows it as the node's name in the admin overview. It must be unique per
-# node and start with `artemis`, because Artemis ignores Redis clients with any other name when it looks for live nodes.
-artemis_valkey_client_name: "artemis-{{ node_id }}"
+# node and start with `artemis`, because Artemis ignores Redis clients with any other name when it looks for live nodes,
+# and from 10.9 on refuses to start with one.
+artemis_valkey_client_name: "{% if artemis_is_aiworker | bool %}artemis-aiworker-{{ artemis_aiworker_id }}{% else %}artemis-{{ node_id }}{% endif %}"
 
 node_short_name: unnamed-artemis-node
 node_display_name: Unnamed Artemis Node
@@ -471,12 +474,33 @@ artemis_hyperion_enabled: false
 artemis_hyperion_exercise_generation_enabled: false
 # Generation coordinators enable worker coordination themselves; set true only for another workload.
 artemis_aiworker_enabled: false
-# Defaults to the ai_worker_id of every host in the generation_workers group.
-artemis_aiworker_ids: "{{ groups['generation_workers'] | default([]) | map('extract', hostvars, 'ai_worker_id') | select('defined') | list }}"
+# The artemis_aiworker_id of every AI worker node of this installation, set on each coordinating core node.
+artemis_aiworker_ids: []
 # Native artemis.hyperion.agent / .generation settings; resolved on core and sent to the worker.
 # Keep deployment-specific budgets, effort profiles and concurrency in the selected inventory.
 artemis_hyperion_agent: {}
 artemis_hyperion_generation: {}
+
+##############################################################################
+# AI Worker Node
+##############################################################################
+# An AI worker node runs only the aiworker profile: the Hyperion generation supervisor, which starts the generated code
+# in Docker sandboxes. It has no database and no HTTP server and reaches core through the same valkey as every other
+# node. Give it a host or VM of its own, never one with a core node, a build agent or a database. The node renders the
+# artemis_llm catalog of core, because core sends the preset of a run by name.
+artemis_is_aiworker: false
+# Unique per worker and listed in artemis_aiworker_ids on the core nodes.
+artemis_aiworker_id: ""
+# Heap of the worker JVM. The rest of the host's memory is for the sandboxes: slots times the sandbox memory below.
+artemis_aiworker_heap_mb: 2048
+artemis_aiworker_slots: 1
+# Empty uses the sandbox image Artemis ships, which is versioned independently of Artemis like the build images.
+# Override with a versioned tag or a registry digest only for a private registry or a custom sandbox.
+artemis_aiworker_sandbox_image: ""
+artemis_aiworker_runtime: runc
+artemis_aiworker_sandbox_memory_bytes: 2147483648
+artemis_aiworker_sandbox_cpu_quota: 200000
+artemis_aiworker_sandbox_pids: 256
 
 ##############################################################################
 # Course Home AI
@@ -557,18 +581,20 @@ artemis_computed_is_generation_coordinator: "{{ artemis_computed_is_core_node | 
   and artemis_hyperion_exercise_generation_enabled | bool and continuous_integration.localci is defined
   and continuous_integration.localci is not none and version_control.localvc is defined and version_control.localvc is not none }}"
 
-artemis_computed_is_core_node: "{{ not (continuous_integration.localci is defined and continuous_integration.localci is not none) or (continuous_integration.localci.is_core_node
-  is defined and continuous_integration.localci.is_core_node) }}"
+# An AI worker node is neither a core node nor a build agent: the worker executable refuses those profiles.
+artemis_computed_is_core_node: "{{ not (artemis_is_aiworker | bool) and (not (continuous_integration.localci is defined and continuous_integration.localci is not none)
+  or (continuous_integration.localci.is_core_node is defined and continuous_integration.localci.is_core_node)) }}"
 
 # Whether this node runs the buildagent profile. The build agent settings (concurrent builds, agent names) are
 # only read by beans in that profile, so a core node gets none of them.
-artemis_computed_is_build_agent: "{{ continuous_integration.localci is defined and continuous_integration.localci is not none and continuous_integration.localci.is_build_agent
-  | default(false) }}"
+artemis_computed_is_build_agent: "{{ not (artemis_is_aiworker | bool) and continuous_integration.localci is defined and continuous_integration.localci is not none
+  and continuous_integration.localci.is_build_agent | default(false) }}"
 
 # WAR variant after resolving auto. A localci node with neither profile resolves to none and fails before staging.
 artemis_computed_war_variant: >-
   {{ artemis_war_variant if artemis_war_variant != 'auto' else
-     ('universal' if artemis_computed_is_core_node | bool and artemis_computed_is_build_agent | bool else
+     ('aiworker' if artemis_is_aiworker | bool else
+      'universal' if artemis_computed_is_core_node | bool and artemis_computed_is_build_agent | bool else
       'core' if artemis_computed_is_core_node | bool else
       'buildagent' if artemis_computed_is_build_agent | bool else 'none') }}
 
@@ -588,7 +614,7 @@ artemis_spring_profile_docker: "{% if use_docker %},docker{% endif %}"
 artemis_spring_profile_core: "{% if artemis_computed_is_core_node %},core{{ artemis_spring_profile_version_control
   }}{{ artemis_spring_profile_continuous_integration }}{{ artemis_spring_profile_scheduling }}{{ artemis_spring_profile_docker
   }}{% endif %}"
-artemis_spring_profile_buildagent: "{% if continuous_integration.localci is defined and continuous_integration.localci is not none %}{% if continuous_integration.localci.is_build_agent
-  is defined and continuous_integration.localci.is_build_agent is not none and continuous_integration.localci.is_build_agent %},buildagent{% endif %}{% endif %}"
+artemis_spring_profile_buildagent: "{% if artemis_computed_is_build_agent | bool %},buildagent{% endif %}"
+artemis_spring_profile_aiworker: "{% if artemis_is_aiworker | bool %},aiworker{% endif %}"
 
-artemis_spring_profiles: "{{ artemis_spring_profile_env }}{{ artemis_spring_profile_buildagent }}{{ artemis_spring_profile_core }}"
+artemis_spring_profiles: "{{ artemis_spring_profile_env }}{{ artemis_spring_profile_buildagent }}{{ artemis_spring_profile_core }}{{ artemis_spring_profile_aiworker }}"
