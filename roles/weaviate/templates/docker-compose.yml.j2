@@ -80,6 +80,7 @@ services:
       - "traefik.http.routers.weaviate.rule=Host(`${WEAVIATE_DOMAIN}`)"
       - "traefik.http.middlewares.weaviate-https-redirect.redirectscheme.scheme=https"
       - "traefik.http.routers.weaviate.middlewares=https-redirectscheme@file"
+      - "traefik.http.routers.weaviate.service=weaviate"
       - "traefik.http.routers.weaviate-secure.entrypoints=https"
       - "traefik.http.routers.weaviate-secure.rule=Host(`${WEAVIATE_DOMAIN}`)"
       - "traefik.http.routers.weaviate-secure.tls=true"
