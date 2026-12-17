@@ -173,6 +173,12 @@ server {
     ssl_prefer_server_ciphers   on;
     ssl_ciphers '{{ proxy_tls_ciphers }}';
     ssl_ecdh_curve {{ proxy_tls_groups }};
+{% if proxy_tls13_ciphersuites %}
+    ssl_conf_command Ciphersuites {{ proxy_tls13_ciphersuites }};
+{% endif %}
+{% if proxy_tls_signature_algorithms %}
+    ssl_conf_command SignatureAlgorithms {{ proxy_tls_signature_algorithms }};
+{% endif %}
     ssl_session_timeout  10m;
     ssl_session_cache shared:SSL:10m;
     ssl_session_tickets off;
@@ -531,6 +537,12 @@ server {
     ssl_prefer_server_ciphers   on;
     ssl_ciphers '{{ proxy_tls_ciphers }}';
     ssl_ecdh_curve {{ proxy_tls_groups }};
+{% if proxy_tls13_ciphersuites %}
+    ssl_conf_command Ciphersuites {{ proxy_tls13_ciphersuites }};
+{% endif %}
+{% if proxy_tls_signature_algorithms %}
+    ssl_conf_command SignatureAlgorithms {{ proxy_tls_signature_algorithms }};
+{% endif %}
     ssl_session_timeout  10m;
     ssl_session_cache shared:SSL:10m;
     ssl_session_tickets off;

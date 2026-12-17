@@ -22,6 +22,8 @@ To configure the role, you need to set the required variables in your Ansible pl
 - `proxy_tls_groups`: TLS key exchange groups for the application and redirect virtual hosts. Defaults to `secp384r1`.
 - `proxy_tls_protocols`: TLS versions for the application and redirect virtual hosts. Defaults to `TLSv1.2 TLSv1.3`.
 - `proxy_tls_ciphers`: Cipher suites for TLS 1.2 connections. Defaults to the list the role always used. See [Tightening TLS 1.2](#tightening-tls-12).
+- `proxy_tls13_ciphersuites`: Cipher suites for TLS 1.3 connections. Empty by default, which keeps the OpenSSL default. See [Restricting TLS 1.3 cipher suites and signature algorithms](#restricting-tls-13-cipher-suites-and-signature-algorithms).
+- `proxy_tls_signature_algorithms`: Signature algorithms the proxy signs handshakes with. Empty by default, which keeps the OpenSSL default. See [Restricting TLS 1.3 cipher suites and signature algorithms](#restricting-tls-13-cipher-suites-and-signature-algorithms).
 - `proxy_log_tls_details`: Whether to add the TLS version, cipher and key exchange group to the access log. Defaults to `false`. See [Logging the TLS version and key exchange group](#logging-the-tls-version-and-key-exchange-group).
 - `proxy_worker_shutdown_timeout`: The `worker_shutdown_timeout` of nginx, for example `1h`. Empty by default, which keeps the nginx default of no limit. See [HTTP/3 after a reload](#http3-after-a-reload).
 - `proxy_send_timeout`: The send timeout for nginx.
@@ -163,6 +165,25 @@ proxy_tls_ciphers: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
 The two entries make the list work with ECDSA and with RSA certificates. The list does not affect the cipher suites
 of TLS 1.3. To turn TLS 1.2 off, set `proxy_tls_protocols: "TLSv1.3"`. Log the TLS version first (see below) to learn
 which clients would be locked out.
+
+## Restricting TLS 1.3 cipher suites and signature algorithms
+
+`proxy_tls_ciphers` only covers TLS 1.2. nginx has no directive of its own for the cipher suites of TLS 1.3 or for
+signature algorithms, so the role passes both to OpenSSL with `ssl_conf_command` when the variables are set. The
+following profile offers only algorithms that BSI TR-02102-2 (version 2026-01) or the NSA CNSA suite recommend:
+
+```yaml
+proxy_tls_ciphers: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"
+proxy_tls13_ciphersuites: "TLS_AES_256_GCM_SHA384"
+proxy_tls_signature_algorithms: "rsa_pss_rsae_sha384:rsa_pss_rsae_sha256:rsa_pss_rsae_sha512:rsa_pss_pss_sha384:rsa_pss_pss_sha256:rsa_pss_pss_sha512:ecdsa_secp384r1_sha384:ecdsa_secp256r1_sha256:ecdsa_secp521r1_sha512:rsa_pkcs1_sha384"
+```
+
+With an RSA certificate, keep `rsa_pkcs1_sha384` in the list. Some TLS 1.2 clients offer only PKCS #1 v1.5
+signatures, among them the scanner of SSL Labs, which otherwise reports that the server has no TLS 1.2 and grades it F.
+RFC 9151 requires this algorithm for TLS 1.2; BSI recommended it only until 2025. It is never used in TLS 1.3.
+
+The group and signature algorithm names depend on the OpenSSL version nginx is linked with. nginx refuses to start
+with a name its OpenSSL does not know, so check `nginx -V` and run `nginx -t` on the host before rolling out a list.
 
 ## Logging the TLS version and key exchange group
 
