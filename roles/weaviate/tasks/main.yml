@@ -71,10 +71,21 @@
   loop:
     - src: docker-compose.yml.j2
       dest: "{{ weaviate_working_directory }}/docker-compose.yml"
-    - src: docker.env.j2
-      dest: "{{ weaviate_working_directory }}/.env"
     - src: traefik.yml.j2
       dest: "{{ weaviate_traefik_directory }}/traefik.yml"
+  notify: restart docker weaviate
+
+# The .env file holds the API key. A diff of it would print the key, also as a context line next to a changed version,
+# into the terminal and the Ansible log.
+- name: Copy the environment file that triggers restart
+  become: true
+  template:
+    src: docker.env.j2
+    dest: "{{ weaviate_working_directory }}/.env"
+    owner: "{{ weaviate_user_name }}"
+    group: "{{ weaviate_user_group }}"
+    mode: "660"
+  diff: false
   notify: restart docker weaviate
 
 - name: Generate Traefik config.yml from template
