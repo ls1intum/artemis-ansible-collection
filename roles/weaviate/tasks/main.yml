@@ -44,12 +44,14 @@
     - "{{ weaviate_backup_directory }}"
     - "{{ weaviate_data_directory }}"
 
+# Only the directories themselves: Weaviate runs as root in its container and creates root-owned files in the data and
+# backup directories. Changing their owner on every run reported a change each time and restarted the stack. The backup
+# scripts remove snapshots through `docker exec --user 0` and do not need the files to belong to the weaviate user.
 - name: Set permissions for weaviate directories
   become: true
   file:
     path: "{{ item }}"
     state: directory
-    recurse: true
     owner: "{{ weaviate_user_name }}"
     group: "{{ weaviate_user_group }}"
   loop:
@@ -57,7 +59,6 @@
     - "{{ weaviate_traefik_directory }}"
     - "{{ weaviate_backup_directory }}"
     - "{{ weaviate_data_directory }}"
-  notify: restart docker weaviate
 
 - name: Copy configuration templates that trigger restart
   become: true
