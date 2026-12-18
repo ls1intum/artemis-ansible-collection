@@ -60,6 +60,28 @@
         - name: Accept the worker node
           ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
 
+        - name: Validate a WAR update without resolving the installed configuration's secrets
+          ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+          vars:
+            download_artemis_application: true
+            restart_artemis: true
+            valkey: { host: 10.0.0.5, port: 6379, username: artemis, password: "{{ unavailable_deployment_secret | mandatory }}" }
+
+        - name: Reject a configuration update without a Valkey password
+          vars:
+            update_artemis_config: true
+            valkey: { host: 10.0.0.5, port: 6379, username: artemis, password: "" }
+          block:
+            - name: Include the worker checks
+              ansible.builtin.include_tasks: ../roles/artemis/tasks/ai_worker_node_checks.yml
+            - name: Fail because the checks accepted a missing password
+              ansible.builtin.fail:
+                msg: The worker configuration needs a Valkey password
+          rescue:
+            - name: Verify that the Valkey check failed
+              ansible.builtin.assert:
+                that: ansible_failed_task.name == 'Check that the AI worker node reaches core through valkey'
+
         - name: Reject a Docker host
           vars:
             use_docker: true
