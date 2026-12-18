@@ -40,7 +40,8 @@
       - valkey.host | default('') | length > 0
       - valkey.port | default(0) | int > 0
       - valkey.username | default('') | length > 0
-      - valkey.password | default('') | length > 0
+      # A WAR-only rollout reuses the installed configuration. Its controller may have no access to the secret store.
+      - not (setup_system | bool or update_artemis_config | bool) or valkey.password | default('') | length > 0
     fail_msg: An AI worker node needs the valkey connection (host, port, username, password) of the core nodes.
   no_log: true
 
