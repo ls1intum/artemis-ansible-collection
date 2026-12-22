@@ -411,6 +411,9 @@ node_display_name: Unnamed Artemis Node
 
 artemis_local_llm_deployment_enabled: false
 
+# Show seasonal decorations in the client, e.g. the Christmas logo from 24 to 26 December (ls1intum/Artemis#14949)
+artemis_seasonal_features_enabled: true
+
 ##############################################################################
 # TUM Live Configuration
 ##############################################################################
