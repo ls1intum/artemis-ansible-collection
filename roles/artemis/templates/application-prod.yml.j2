@@ -576,6 +576,7 @@ info:
 {% endif %}
   textAssessmentAnalyticsEnabled: true
   localLLMDeploymentEnabled: {{ artemis_local_llm_deployment_enabled | lower }}
+  seasonalFeaturesEnabled: {{ artemis_seasonal_features_enabled | lower }}
 {% if artemis_oidc is defined and artemis_oidc.enabled | default(false) %}
   oidc:
     buttonLabel: {{ artemis_oidc.button_label | default('TUM Login') | quote }}
