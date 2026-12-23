@@ -13,3 +13,10 @@
   args:
     chdir: "{{ pyris_working_directory }}"
   listen: "start docker pyris"
+
+# Compose compares the path of a mounted configuration file, not its content, so `up` keeps the running container.
+# Defined last: on the first installation the handlers above create the container.
+- name: Restart the pyris application container
+  become: true
+  command: docker restart pyris-app
+  listen: "restart pyris application"

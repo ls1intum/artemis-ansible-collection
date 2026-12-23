@@ -20,6 +20,19 @@
       vars:
         pyris_working_directory: /srv/legacy
 
+    - name: Confirm the configuration files keep every value and the order of the settings
+      ansible.builtin.assert:
+        that:
+          - general | from_yaml == pyris_general_config
+          - llm | from_yaml == pyris_llm_config
+          - general.index('weaviate') < general.index('api_keys')
+      vars:
+        general: "{{ lookup('template', '../roles/pyris/templates/application.yml.j2') }}"
+        llm: "{{ lookup('template', '../roles/pyris/templates/llm_config.yml.j2') }}"
+        pyris_general_config: { weaviate: { port: 443, http_secure: true }, api_keys: [{ token: "0123" }] }
+        pyris_llm_config:
+          - { id: Qwen/Qwen4-35B-A3B, api_version: "2024-06-01", extra_body: { temperature: 0.6 }, reasoning_effort_values: [low, high] }
+
     - name: Create a deployment fixture
       ansible.builtin.tempfile:
         state: directory
