@@ -1,4 +1,13 @@
 ---
+- name: Require both Pyris configuration files
+  ansible.builtin.assert:
+    that:
+      - pyris_general_config | default({}, true) | length > 0
+      - pyris_llm_config | default([], true) | length > 0
+    fail_msg: Set pyris_general_config and pyris_llm_config. The role writes both files and would otherwise empty them.
+    quiet: true
+  tags: pyris_config
+
 - name: Reject standalone images with the legacy application entry point
   ansible.builtin.assert:
     that: not (pyris_build_version is match('^pyris-'))
@@ -60,39 +69,25 @@
     key: "{{ pyris_deployment_user_public_key }}"
   when: (pyris_create_deployment_user | bool)
 
+# Only the directories themselves: the containers run as root and create root-owned files in them. Changing the owner of
+# these files on every run reported a change each time and restarted Pyris.
 - name: Create pyris directory
   become: true
   file:
     path: "{{ pyris_working_directory }}"
     state: directory
-    mode: "775"
-
-- name: Set permissions for pyris directory
-  become: true
-  file:
-    path: "{{ pyris_working_directory }}"
-    state: directory
-    recurse: true
     owner: "{{ pyris_user_name }}"
     group: "{{ pyris_user_group }}"
-  notify: restart docker pyris
+    mode: "775"
 
 - name: Create weaviate directory
   become: true
   file:
     path: "{{ pyris_weaviate_directory }}"
     state: directory
-    mode: "777"
-
-- name: Set permissions for weaviate directory
-  become: true
-  file:
-    path: "{{ pyris_weaviate_directory }}"
-    state: directory
-    recurse: true
     owner: "{{ pyris_user_name }}"
     group: "{{ pyris_user_group }}"
-  notify: restart docker pyris
+    mode: "777"
 
 - name: Copy docker.env to pyris directory
   become: true
@@ -105,6 +100,8 @@
   register: config
   notify: restart docker pyris
 
+# Both configuration files hold API keys. A diff would print them into the terminal and the Ansible log.
+# The tag rolls out a configuration change without touching the deployed image.
 - name: Copy application.yml to pyris directory
   become: true
   template:
@@ -112,9 +109,10 @@
     dest: "{{ pyris_working_directory }}/application.yml"
     owner: "{{ pyris_user_name }}"
     group: "{{ pyris_user_group }}"
-    mode: "660"
-  register: config
-  notify: restart docker pyris
+    mode: "600"
+  diff: false
+  notify: restart pyris application
+  tags: pyris_config
 
 - name: Copy llm_config.yml to pyris directory
   become: true
@@ -123,9 +121,10 @@
     dest: "{{ pyris_working_directory }}/llm_config.yml"
     owner: "{{ pyris_user_name }}"
     group: "{{ pyris_user_group }}"
-    mode: "660"
-  register: config
-  notify: restart docker pyris
+    mode: "600"
+  diff: false
+  notify: restart pyris application
+  tags: pyris_config
 
 - name: Copy pyris-docker.sh helper script
   become: true
