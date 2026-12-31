@@ -41,8 +41,8 @@ services_node_wait_delay: 5
 
 services_node_plantuml_enabled: true
 
-# The port on `services_node_bind_address`. Set `artemis_plantuml_url` of the cores and `ai_worker_plantuml_url` of
-# the AI workers to `http://[<address>]:<port>`.
+# The port on `services_node_bind_address`. Set `artemis_plantuml_url` of the cores and the AI worker nodes to
+# `http://[<address>]:<port>`.
 services_node_plantuml_port: 8079
 
 # The renderer replicas sit behind the gateway container, which resolves them by name and balances between them.

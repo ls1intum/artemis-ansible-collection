@@ -5,7 +5,6 @@
   gather_facts: false
   vars_files:
     - ../roles/artemis/defaults/main.yml
-    - ../roles/ai_worker/defaults/main.yml
   vars:
     artemis_computed_is_core_node: true
     artemis_operator_name: Example operator
@@ -40,17 +39,17 @@
       vars:
         artemis_plantuml_url: ""
 
-    - name: Render the URL for an AI worker, and nothing without it
+    - name: Render the URL for an AI worker node, and nothing without it
       vars:
-        ai_worker_id: worker-1
-        ai_worker_llm: {}
+        artemis_is_aiworker: true
+        artemis_aiworker_id: worker-1
         valkey:
           host: "fcfe::b:3"
           port: 6379
           username: artemis
           password: secret
-        worker_without: "{{ lookup('ansible.builtin.template', '../roles/ai_worker/templates/application.yml.j2') | from_yaml }}"
-        worker_with: "{{ lookup('ansible.builtin.template', '../roles/ai_worker/templates/application.yml.j2', template_vars={'ai_worker_plantuml_url': renderer_url}) | from_yaml }}"
+        worker_without: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-aiworker.yml.j2') | from_yaml }}"
+        worker_with: "{{ lookup('ansible.builtin.template', '../roles/artemis/templates/application-aiworker.yml.j2', template_vars={'artemis_plantuml_url': renderer_url}) | from_yaml }}"
       ansible.builtin.assert:
         that:
           - "'plantuml' not in worker_without.artemis"

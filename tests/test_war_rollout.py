@@ -29,6 +29,7 @@ class WarRolloutTest(unittest.TestCase):
             "Artemis.war": b"universal",
             "Artemis-core.war": b"new core",
             "Artemis-buildagent.war": b"new agent",
+            "Artemis-aiworker.war": b"new worker",
         }
         self.manifest = self.manifest_for(self.role_wars)
         case = self
@@ -104,6 +105,7 @@ class WarRolloutTest(unittest.TestCase):
         custom_health_path=False,
         role_wars=False,
         variant="auto",
+        agent_is_aiworker=False,
     ):
         hosts = {}
         for host, data in self.payload.items():
@@ -124,10 +126,12 @@ class WarRolloutTest(unittest.TestCase):
                     "continuous_integration": {
                         "localci": {
                             "is_core_node": host == "primary",
-                            "is_build_agent": host == "agent",
+                            "is_build_agent": host == "agent" and not agent_is_aiworker,
                         }
                     },
                 }
+                if host == "agent" and agent_is_aiworker:
+                    hosts[host]["artemis_is_aiworker"] = True
                 if host == "primary":
                     hosts[host]["node_id"] = 1
                 continue
@@ -231,6 +235,21 @@ class WarRolloutTest(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assert_installed(
             {"primary": "Artemis-core.war", "agent": "Artemis-buildagent.war"}
+        )
+
+    def test_release_installs_the_worker_war_on_an_ai_worker_node(self):
+        run = self.deploy(release=True, role_wars=True, agent_is_aiworker=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assert_installed(
+            {"primary": "Artemis-core.war", "agent": "Artemis-aiworker.war"}
+        )
+
+    def test_ai_worker_node_rejects_the_core_war(self):
+        self.assert_staging_failed(
+            self.deploy(
+                release=True, role_wars=True, agent_is_aiworker=True, variant="core"
+            ),
+            "an ai worker node runs the aiworker or the universal war",
         )
 
     def test_universal_variant_from_a_role_war_release(self):

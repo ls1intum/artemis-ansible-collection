@@ -19,7 +19,11 @@ ExecStart=/usr/bin/java \
     -Dsun.jnu.encoding=UTF-8 \
     -Djava.security.egd=file:/dev/./urandom \
     -Dhazelcast.slow.operation.detector.stacktrace.logging.enabled=true \
+{% if artemis_is_aiworker | bool %}
+    -Xmx{{ artemis_aiworker_heap_mb | int }}m \
+{% else %}
     -Xmx{{ [(artemis_system_ram_proportion * ansible_facts.memory_mb.real.total) | int, (ansible_facts.memory_mb.real.total - artemis_heap_reserve_mb) | int] | min }}m \
+{% endif %}
     -Dio.netty.leakDetection.level={{ artemis_netty_leak_detection_level }} \
     -Djdk.virtualThreadScheduler.parallelism={{ artemis_virtual_thread_parallelism }} \
     -XX:MaxDirectMemorySize={{ artemis_max_direct_memory_mb }}m \

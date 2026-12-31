@@ -8,11 +8,10 @@ This role sets up a production-ready Weaviate deployment that includes:
 
 - **Weaviate**: Vector database for AI/ML applications
 - **Traefik**: Reverse proxy with automatic SSL/TLS certificate management
-- **Multi2vec-CLIP**: Vector embedding module for multimodal search
 - **Automated Backups**: Configurable scheduled backups with retention policies
 - **Security Features**: API key authentication, IP whitelisting, rate limiting, HTTPS enforcement
 
-The setup is based on the [edutelligence repository](https://github.com/ls1intum/edutelligence) shared Weaviate infrastructure.
+The role includes its own Compose stack, TLS configuration, and backup and restore scripts. You can run it with your own Ansible inventory. For connection settings, see the [Artemis guide](https://docs.artemis.cit.tum.de/admin/global-search-weaviate) and the [Pyris README](https://github.com/ls1intum/Pyris).
 
 ## Prerequisites
 
@@ -66,9 +65,11 @@ Default variables can be found in the [defaults/main.yml](defaults/main.yml) fil
 #### Version and Paths
 
 ```yaml
-weaviate_build_version: "1.30.0"
+weaviate_initial_version: "1.41.3"
 weaviate_working_directory: "/opt/weaviate"
 ```
+
+For a new server the role uses `weaviate_initial_version`. On an existing server it keeps the version recorded in the managed `.env` file. An explicit `weaviate_build_version` in inventory takes precedence in both cases. If you manage data separately or restore an existing volume, pin the corresponding version before running the role.
 
 #### User Management
 
@@ -116,11 +117,31 @@ weaviate_memory_limit: "16G"
 # Traefik resources
 weaviate_traefik_cpu_limit: "1"
 weaviate_traefik_memory_limit: "1G"
-
-# Multi2vec-CLIP resources
-weaviate_multi2vec_cpu_limit: "4"
-weaviate_multi2vec_memory_limit: "8G"
 ```
+
+#### Memory and Swap
+
+Weaviate keeps its vector index in memory. Queries that touch parts of it that
+the kernel moved to swap become slow, so the container gets no swap by default.
+
+```yaml
+# Memory plus swap for the Weaviate container. The same value as
+# weaviate_memory_limit (the default) means no swap.
+weaviate_memswap_limit: "{{ weaviate_memory_limit }}"
+
+# Go runtime memory limit. Weaviate recommends 80-90% of the memory available
+# to Weaviate, e.g. "13GiB" for weaviate_memory_limit "16G". Empty: not set.
+weaviate_gomemlimit: ""
+```
+
+The memory limit also covers the page cache of the files Weaviate maps into
+memory, so leave room above the vector index for it.
+
+#### Vectors
+
+The role runs no vectorizer container. Clients compute their own vectors and
+send them with the objects and vector queries. The `text2vec-openai` module
+stays enabled for collections that older Artemis versions created with it.
 
 ## Example Usage
 
@@ -261,12 +282,12 @@ tail -f /opt/weaviate/backup.log
 
 ## Updating Weaviate
 
-To update Weaviate to a new version:
+Back up the data and verify the backup before upgrading. Follow the [Weaviate upgrade guide](https://docs.weaviate.io/deploy/migration) one minor version at a time, using the latest patch of each minor.
 
 1. **Update the version variable** in your playbook or inventory:
 
    ```yaml
-   weaviate_build_version: "1.31.0"  # New version
+   weaviate_build_version: "1.41.3"  # Example for a server already on the latest 1.40 patch
    ```
 
 2. **Re-run the Ansible playbook**:
@@ -353,6 +374,10 @@ Weaviate is configured with 16GB memory limit by default. If this is too high fo
 weaviate_memory_limit: "8G"
 ```
 
+If queries get slow while the host has free memory, check whether the
+container reaches its limit: `cat /sys/fs/cgroup/system.slice/docker-<id>.scope/memory.events`
+shows how often (`max`). Raise `weaviate_memory_limit` and keep swap off.
+
 ### Backup Failures
 
 If automated backups fail:
@@ -389,7 +414,6 @@ After deployment, the following structure exists:
 
 - [Weaviate Documentation](https://weaviate.io/developers/weaviate)
 - [Traefik Documentation](https://doc.traefik.io/traefik/)
-- [edutelligence Repository](https://github.com/ls1intum/edutelligence) - Source of Weaviate setup
 - [Let's Encrypt Documentation](https://letsencrypt.org/docs/)
 
 ## License

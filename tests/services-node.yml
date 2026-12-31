@@ -103,6 +103,11 @@
               - "'location ~ ^/(health|render/(svg|png)|validate)$' in files['plantuml-gateway.conf']"
               - "'location / { return 404; }' in files['plantuml-gateway.conf']"
 
+        # It is mounted into a container that runs as user 101 without capabilities
+        - name: Verify the gateway container can read its configuration
+          ansible.builtin.assert:
+            that: (services_node_templates | selectattr('dest', 'eq', 'plantuml-gateway.conf') | first).mode == '0644'
+
         - name: Verify a further service is passed through
           ansible.builtin.assert:
             that: hello.services.hello.image == 'docker.io/library/hello-world:latest'

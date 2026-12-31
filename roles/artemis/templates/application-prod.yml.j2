@@ -578,7 +578,6 @@ info:
 {% if is_testserver is defined and is_testserver is sameas false %}
   testServer: false
 {% endif %}
-  textAssessmentAnalyticsEnabled: true
   localLLMDeploymentEnabled: {{ artemis_local_llm_deployment_enabled | lower }}
 {% if artemis_oidc is defined and artemis_oidc.enabled | default(false) %}
   oidc:

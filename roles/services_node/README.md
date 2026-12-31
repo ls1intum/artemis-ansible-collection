@@ -48,9 +48,8 @@ sudo docker compose logs -f jplag
 services_node_bind_address: "{{ wireguard_interface_address }}"   # the default
 services_node_jplag_redis_password: "{{ lookup('hashi_vault', ...) }}"
 
-# every core node, and every host with the ai_worker role
+# every core node and every AI worker node
 artemis_plantuml_url: "http://[{{ hostvars[groups.services[0]].wireguard_interface_address }}]:8079"
-ai_worker_plantuml_url: "{{ artemis_plantuml_url }}"
 
 # the Valkey host, same name and password as the worker
 valkey_jplag_password: "{{ services_node_jplag_redis_password }}"

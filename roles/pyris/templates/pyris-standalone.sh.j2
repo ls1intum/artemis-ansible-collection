@@ -1,0 +1,34 @@
+#!/bin/bash
+# Keep the operator's reviewed Compose files and data paths independent of test images.
+set -euo pipefail
+
+cd {{ pyris_working_directory | quote }}
+profile={{ pyris_standalone_compose_file | quote }}
+project={{ pyris_standalone_project_name | quote }}
+
+compose() {
+  docker compose -p "$project" --env-file "$PWD/docker.env" -f "$profile" "$@"
+}
+
+case "${1:-}" in
+  start|restart|standalone-restart)
+    tag=${2:?an explicit Pyris image tag is required}
+    case "$tag" in
+      pyris-pr*)
+        [[ "$tag" =~ ^pyris-pr[0-9]+-([a-f0-9]{40})$ && "${3:-}" == "${tag##*-}" ]] || exit 1
+        ;;
+      pyris-main-*|pyris-v*)
+        [[ "$tag" =~ ^pyris-(main-[a-f0-9]{40}|v[0-9]+\.[0-9]+(\.[0-9]+)?)$ ]] || exit 1
+        ;;
+      *) echo "Use a standalone Pyris tag" >&2; exit 1 ;;
+    esac
+    export PYRIS_DOCKER_TAG="$tag"
+    compose config --images | grep -Fx "ghcr.io/ls1intum/pyris:$tag" >/dev/null
+    compose pull pyris-app
+    compose up -d --no-build
+    ;;
+  stop) compose stop pyris-app ;;
+  logs) compose logs -f ;;
+  logs-pyris) compose logs -f pyris-app ;;
+  *) echo "Expected start, restart, stop, logs or logs-pyris" >&2; exit 1 ;;
+esac

@@ -90,6 +90,7 @@
   when:
     - continuous_integration.localci is defined
     - not continuous_integration.localci.is_core_node | default(false) and not continuous_integration.localci.is_build_agent | default(false)
+    - not (artemis_is_aiworker | bool)
 - name: Check that node 1 is a core_node
   fail:
     msg: "localci configuration is incomplete - Make sure that node 1 is a core_node"

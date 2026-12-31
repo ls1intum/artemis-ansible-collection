@@ -56,6 +56,12 @@ proxy_tls_groups: secp384r1
 proxy_tls_protocols: "TLSv1.2 TLSv1.3"
 proxy_tls_ciphers: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-SHA384:ECDHE-RSA-AES256-SHA384:ECDHE-ECDSA-AES128-SHA256:ECDHE-RSA-AES128-SHA256"
 
+# Cipher suites for TLS 1.3 connections, e.g. "TLS_AES_256_GCM_SHA384". Empty keeps the OpenSSL default
+proxy_tls13_ciphersuites: ""
+# Signature algorithms the proxy signs handshakes with, e.g. "rsa_pss_rsae_sha384:ecdsa_secp384r1_sha384". Empty keeps
+# the OpenSSL default
+proxy_tls_signature_algorithms: ""
+
 # Appends the TLS version, cipher and key exchange group to the access log format of nginx.conf
 proxy_log_tls_details: false
 

@@ -6,7 +6,8 @@ services_node_bind_host: "{{ ('[' ~ services_node_bind_address ~ ']') if ':' in 
 
 services_node_plantuml_templates:
   - { src: plantuml.yml.j2, dest: plantuml.yml }
-  - { src: plantuml-gateway.conf.j2, dest: plantuml-gateway.conf }
+  # Readable by everyone: the gateway runs as an unprivileged user without capabilities
+  - { src: plantuml-gateway.conf.j2, dest: plantuml-gateway.conf, mode: "0644" }
 
 services_node_jplag_templates:
   - { src: jplag.yml.j2, dest: jplag.yml }

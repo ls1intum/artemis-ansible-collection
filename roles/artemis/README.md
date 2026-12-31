@@ -26,9 +26,10 @@ The executable a systemd node runs:
 | `universal` (default) | `Artemis.war` |
 | `core` | `Artemis-core.war` |
 | `buildagent` | `Artemis-buildagent.war` |
-| `auto` | `core` or `buildagent` from `continuous_integration.localci.is_core_node` / `is_build_agent`, `universal` for a node with both |
+| `aiworker` | `Artemis-aiworker.war` (Artemis 10.9 and later) |
+| `auto` | `aiworker` on an [AI worker node](#ai-worker-nodes), otherwise `core` or `buildagent` from `continuous_integration.localci.is_core_node` / `is_build_agent`, `universal` for a node with both |
 
-Only releases that publish the role-specific WARs support `core`, `buildagent` and `auto`. Set `auto` in the inventory
+Only releases that publish the role-specific WARs support `core`, `buildagent`, `aiworker` and `auto`. Set `auto` in the inventory
 to deploy them, and `universal` to roll back to an older release.
 
 The role takes the SHA-256 digest of the selected WAR from the `SHA256SUMS` manifest of the release, or from `SHA256SUMS`
@@ -363,13 +364,41 @@ broker:
 
 Please refer to https://github.com/ls1intum/artemis-ansible for concrete examples.
 
-## AI Worker coordination
+## AI worker nodes
 
-Set `artemis_hyperion_exercise_generation_enabled: true` on every exercise
-writer when whole-exercise generation is enabled. On each eligible core
-coordinator, also set `artemis_hyperion_enabled: true`; the role then enables worker
-coordination and takes `artemis_aiworker_ids` from the `generation_workers` hosts.
-Set `artemis_aiworker_ids` explicitly when the workers are in another inventory, and
-`artemis_aiworker_enabled: true` only for another workload than Hyperion generation. The worker runs on a separate node with the
-[`ai_worker` role](../ai_worker/README.md); it is not a Build Agent or a core
-profile. Core and worker must select the same Hazelcast or Redis provider.
+An AI worker node runs Hyperion's whole-exercise generation: the `aiworker` profile of Artemis, which drafts an exercise
+with the configured LLM and verifies it in Docker sandboxes. Like a build agent it is a systemd node of this role, runs
+the same Artemis release as core and is staged, stopped and restarted with the other nodes in one rollout. It has no
+database and no HTTP server and reaches core only through `valkey`. See the Artemis
+[AI Worker documentation](https://docs.artemis.tum.de/admin/aiworker) for its operation.
+
+Give the worker a host or VM of its own with Docker installed. It controls that Docker daemon and runs generated code
+there, so never put it on a host with a core node, a build agent or a database.
+
+```yaml
+artemis_is_aiworker: true
+artemis_aiworker_id: worker-1
+artemis_war_variant: auto          # Artemis-aiworker.war, published from Artemis 10.9 on
+artemis_aiworker_slots: 1          # concurrent generations, 1 to 16
+valkey: { host: ..., port: 6379, username: ..., password: ... }  # the same store as core
+artemis_llm: ...                   # the same catalog as core
+```
+
+The worker renders its own small `application-prod.yml` with the `valkey` connection, the `artemis_llm` catalog and the
+`artemis.aiworker` settings, and starts with `prod,aiworker`. Core sends the preset of a run by name, so the worker
+needs the catalog of core; presets used for generation need `max-retries: 0`. The JVM gets
+`artemis_aiworker_heap_mb` (2 GB); leave the rest of the host to the sandboxes, `artemis_aiworker_slots` times
+`artemis_aiworker_sandbox_memory_bytes`. `artemis_aiworker_sandbox_image` overrides the sandbox image Artemis ships,
+`artemis_aiworker_runtime`, `artemis_aiworker_sandbox_cpu_quota` and `artemis_aiworker_sandbox_pids` its limits.
+Docker installs (`use_docker`) are not supported for worker nodes.
+
+On the core nodes:
+
+- Set `artemis_hyperion_exercise_generation_enabled: true` on every exercise-writing node.
+- A core node with `artemis_hyperion_enabled`, LocalCI and LocalVC then coordinates the workers. Set
+  `artemis_aiworker_ids` to the `artemis_aiworker_id` of every worker of the installation there.
+- Set `artemis_aiworker_enabled: true` only to coordinate workers for another workload than Hyperion generation.
+
+Generation needs a durable `valkey`: `valkey_appendonly: true`, `valkey_appendfsync: always` and
+`valkey_maxmemory_policy: noeviction`, which the role checks. The role does not drain generation
+runs: stop new generations and let running ones finish before a rollout.

@@ -1,0 +1,52 @@
+---
+- name: Check for an existing Weaviate installation
+  become: true
+  ansible.builtin.stat:
+    path: "{{ weaviate_working_directory }}/.env"
+    get_checksum: false
+    get_mime: false
+  register: weaviate_env_file
+
+- name: Guard an existing data directory without a recorded version
+  when:
+    - weaviate_build_version is not defined
+    - not weaviate_env_file.stat.exists
+  block:
+    - name: Check for existing data
+      become: true
+      ansible.builtin.stat:
+        path: "{{ weaviate_data_directory }}"
+      register: weaviate_data_dir
+
+    - name: Require an inventory pin before reusing data without version information
+      ansible.builtin.assert:
+        that: not weaviate_data_dir.stat.exists
+        fail_msg: Set weaviate_build_version to the version that created the existing data before running the role.
+
+- name: Read only the installed image version when inventory does not specify one
+  become: true
+  ansible.builtin.command:
+    argv:
+      - grep
+      - "^WEAVIATE_VERSION="
+      - "{{ weaviate_working_directory }}/.env"
+  changed_when: false
+  check_mode: false
+  register: weaviate_installed_version
+  when:
+    - weaviate_build_version is not defined
+    - weaviate_env_file.stat.exists
+
+- name: Resolve the Weaviate version without upgrading existing installations implicitly
+  ansible.builtin.set_fact:
+    weaviate_resolved_version: >-
+      {{ weaviate_build_version if weaviate_build_version is defined else
+         (weaviate_installed_version.stdout | regex_replace('^WEAVIATE_VERSION=', '')
+          if weaviate_env_file.stat.exists else weaviate_initial_version) }}
+
+- name: Require an explicit image tag
+  ansible.builtin.assert:
+    that:
+      - weaviate_resolved_version is string
+      - weaviate_resolved_version is match('^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$')
+    fail_msg: Set weaviate_build_version in inventory to a valid Weaviate image tag.

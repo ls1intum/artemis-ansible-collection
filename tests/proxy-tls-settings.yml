@@ -11,6 +11,7 @@
          | map('trim') | list }}
     protocols: "{{ rendered | select('match', '^ssl_protocols ') | list }}"
     ciphers: "{{ rendered | select('match', '^ssl_ciphers ') | list }}"
+    conf_commands: "{{ rendered | select('match', '^ssl_conf_command ') | list }}"
     stock_nginx_conf: "{{ lookup('ansible.builtin.file', 'fixtures/nginx.conf') }}"
     stock_format_end: "                      '\"$http_user_agent\" \"$http_x_forwarded_for\"';"
     tls_format_end: "                      '\"$http_user_agent\" \"$http_x_forwarded_for\" $ssl_protocol $ssl_cipher $ssl_curve';"
@@ -38,6 +39,26 @@
               - ciphers | length == 2
               - ciphers[0] == ciphers[1]
               - "'ECDHE-ECDSA-AES128-GCM-SHA256' in ciphers[0]"
+              - conf_commands == []
+              - rendered | select('search', 'endif') | list == []
+
+        - name: Verify TLS 1.3 cipher suites and signature algorithms on both virtual hosts
+          ansible.builtin.assert:
+            that:
+              - conf_commands == [expected_suites, expected_signatures, expected_suites, expected_signatures]
+          vars:
+            proxy_tls13_ciphersuites: "TLS_AES_256_GCM_SHA384"
+            proxy_tls_signature_algorithms: "rsa_pss_rsae_sha384:ecdsa_secp384r1_sha384:rsa_pkcs1_sha384"
+            expected_suites: "ssl_conf_command Ciphersuites {{ proxy_tls13_ciphersuites }};"
+            expected_signatures: "ssl_conf_command SignatureAlgorithms {{ proxy_tls_signature_algorithms }};"
+
+        - name: Verify that the two settings are independent of each other
+          ansible.builtin.assert:
+            that:
+              - conf_commands == [expected_suites, expected_suites]
+          vars:
+            proxy_tls13_ciphersuites: "TLS_AES_256_GCM_SHA384"
+            expected_suites: "ssl_conf_command Ciphersuites {{ proxy_tls13_ciphersuites }};"
 
         - name: Verify a TLS 1.3 only profile with AES-256 for TLS 1.2 on both virtual hosts
           ansible.builtin.assert:
