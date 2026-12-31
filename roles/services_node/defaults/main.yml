@@ -54,7 +54,7 @@ services_node_plantuml_pids: 64
 # The gateway publishes the port. The renderer itself sits on an internal Docker network with no route out, and
 # Docker cannot publish a port from such a network. It forwards only /health, /render/svg, /render/png and
 # /validate, and drops the request headers.
-services_node_gateway_image: docker.io/library/nginx:1.31.8-alpine-slim
+services_node_gateway_image: docker.io/library/nginx:1.31.11-alpine-slim
 
 ##############################################################################
 # JPlag worker (services/jplag in the Artemis repository)
