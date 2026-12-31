@@ -19,6 +19,10 @@ artemis:
   llm:
     {{ artemis_llm | to_nice_yaml(indent=2, width=1000) | indent(4) | trim }}
 {% endif %}
+{% if artemis_plantuml_url | default('', true) | length > 0 %}
+  plantuml:
+    url: {{ artemis_plantuml_url | to_json }}
+{% endif %}
   aiworker:
     id: {{ artemis_aiworker_id | to_json }}
 {% if artemis_aiworker_sandbox_image | length > 0 %}

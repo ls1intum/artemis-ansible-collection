@@ -1,0 +1,42 @@
+---
+- name: Check the required variables
+  ansible.builtin.assert:
+    that:
+      - services_node_artemis_version is defined
+      - services_node_artemis_version | string | length > 0
+      - services_node_bind_address is defined
+      - services_node_bind_address | string | length > 0
+    fail_msg: >-
+      services_node_artemis_version (the tag of the Artemis images, normally artemis_version) and
+      services_node_bind_address (normally the WireGuard address of the host) must be set.
+
+- name: Check the JPlag worker settings
+  ansible.builtin.assert:
+    that:
+      - services_node_jplag_redis_password is defined
+      - services_node_jplag_redis_password is not none
+      - services_node_jplag_redis_password | string | length > 0
+      # The password sits in a single-quoted env file
+      - "\"'\" not in (services_node_jplag_redis_password | string)"
+      - services_node_jplag_network_mode in ['host', 'bridge']
+    fail_msg: >-
+      The JPlag worker needs services_node_jplag_redis_password without a single quote in it, and
+      services_node_jplag_network_mode must be host or bridge.
+  when: services_node_jplag_enabled | bool
+  no_log: true
+
+- name: Check the names of the further services
+  ansible.builtin.assert:
+    that:
+      - item is match('^[a-z0-9][a-z0-9_-]*$')
+      - item not in ['plantuml', 'jplag']
+      - services_node_extra_services[item].services is defined
+    fail_msg: >-
+      The name {{ item }} in services_node_extra_services must be lower case, must not be plantuml or jplag, and its
+      value must be a Compose file with a `services:` key.
+  loop: "{{ services_node_extra_services.keys() | list }}"
+
+- name: Check that something runs on this host
+  ansible.builtin.assert:
+    that: services_node_compose_files | length > 0
+    fail_msg: Enable the renderer, the JPlag worker or at least one entry of services_node_extra_services.

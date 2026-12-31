@@ -1,0 +1,20 @@
+{{ ansible_managed | comment }}
+# The JPlag worker. It takes jobs from the Redis or Valkey store of the cores and opens no port.
+services:
+  jplag:
+    image: {{ services_node_image_registry }}/artemis-jplag:{{ services_node_artemis_version }}
+    pull_policy: {{ services_node_pull_policy }}
+    env_file: ./jplag.env
+    network_mode: {{ services_node_jplag_network_mode }}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /work
+    cpus: {{ services_node_jplag_cpus }}
+    mem_limit: {{ services_node_jplag_memory }}
+    pids_limit: {{ services_node_jplag_pids }}
+    deploy:
+      replicas: {{ services_node_jplag_replicas }}

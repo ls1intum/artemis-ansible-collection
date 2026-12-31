@@ -144,6 +144,18 @@ valkey_artemis_acl_rules: >-
   +client -client|kill -client|pause -client|unpause
   -client|unblock -client|no-evict -client|no-touch
 
+# JPlag worker user, created only when a password is set. It may touch nothing but the keys of the plagiarism queue.
+# Give the same name and password to services_node_jplag_redis_username and services_node_jplag_redis_password.
+valkey_jplag_username: jplag
+valkey_jplag_password: ""
+# +@all stays because Redisson runs its commands as Lua scripts (EVAL), which the ACL still checks key by key. Without
+# scripting 8 of the 9 queue tests of the worker fail. Verified against Valkey 9 with the queue tests of services/jplag,
+# which ran as this user, and with ACL DRYRUN: other keys, every pub/sub channel, KEYS, FLUSHALL, CONFIG, ACL, SHUTDOWN,
+# CLIENT KILL, FUNCTION and SCRIPT FLUSH are denied.
+valkey_jplag_acl_rules: >-
+  resetchannels ~artemis:jplag:* +@all -@admin -@dangerous
+  -function -script|flush -script|kill -script|debug +info
+
 # Administrative user: everything. Valkey has no source-address ACL, so this is a
 # privilege boundary, not a network boundary - see README.md.
 valkey_admin_acl_rules: "~* &* +@all"

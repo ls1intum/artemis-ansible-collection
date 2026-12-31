@@ -509,6 +509,10 @@ artemis:
     enabled: {{ artemis_computed_aiworker_enabled | lower }}
     ids: {{ artemis_aiworker_ids | to_json }}
 {% endif %}
+{% if artemis_plantuml_url | default('', true) | length > 0 %}
+  plantuml:
+    url: {{ artemis_plantuml_url | to_json }}
+{% endif %}
 
 {% if licenses is defined and licenses is not none %}
   licenses:
