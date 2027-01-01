@@ -22,7 +22,7 @@ valkey:
 # "package" installs valkey_packages from the distribution instead.
 valkey_install_method: tarball
 
-valkey_version: "9.1.2"
+valkey_version: "9.1.5"
 valkey_minimum_version: "9.0.0"
 
 # Upstream builds one tarball per distribution codename; a noble build also runs
@@ -35,8 +35,8 @@ valkey_tarball_url: "https://download.valkey.io/releases/{{ valkey_tarball_name 
 # installed. Update together with valkey_version - upstream publishes the digest
 # at <tarball url>.sha256.
 valkey_tarball_checksums:
-  x86_64: "sha256:0d2a79936cbafa5f527a5175536bb17bd3f767f95f53529e59dddfacf762eec0"
-  arm64: "sha256:eb601c28401d06d68d3fcb526645c4a01078c12d89de5fc70f5674c8a27bd2fd"
+  x86_64: "sha256:3e1f0940a4f57172a325f095813dadd26a090f0a03168d44764a600c75396f1b"
+  arm64: "sha256:d1fec29bb0197f240f07467fa22a779fb810eef0d7565f9cd2bf122c098abf47"
 valkey_tarball_checksum: "{{ valkey_tarball_checksums[valkey_tarball_arch] }}"
 
 # Every version is unpacked into its own directory below valkey_install_directory

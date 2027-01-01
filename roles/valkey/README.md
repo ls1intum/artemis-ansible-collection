@@ -16,7 +16,7 @@ Installation
 `valkey_install_method` picks where the binaries come from:
 
 **`tarball` (default)** - the official prebuilt release from
-`download.valkey.io`, pinned by `valkey_version` (9.1.2) and verified against the
+`download.valkey.io`, pinned by `valkey_version` (9.1.5) and verified against the
 SHA-256 digest in `defaults/main.yml`. This is the only way to run 9.x on Ubuntu
 24.04. Each version is unpacked into its own directory below
 `valkey_install_directory` and reached through symlinks in
