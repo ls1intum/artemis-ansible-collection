@@ -211,6 +211,12 @@ As part of the use of Artemis, the following data required for the conduct of te
 **Retention period:** Exercise submissions are retained for up to 5 years after the end of the respective semester, insofar as statutory retention periods (e.g. for examination data
 pursuant to the APSO) require this.
 
+### Lecture video playback
+
+Artemis saves your position to resume lecture videos and counts watched ten-second sections toward linked competencies. You can clear this history at any time. Course Home loads previews from the video provider and stores the last lecture exercise ID in your browser.
+
+Artemis also deletes the history when the course is reset, the recording is replaced or the lecture unit or your account is deleted.
+
 ### Scientific evaluation of usage behavior (Science endpoint)
 
 **Note: This functionality is currently disabled (since 19.02.2026) and will only be reactivated after a data-protection-compliant opt-in mechanism has been implemented.**
