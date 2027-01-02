@@ -195,6 +195,12 @@ Im Rahmen der Nutzung von Artemis werden folgende Daten verarbeitet, die zur Dur
 
 **Speicherdauer:** Übungsabgaben werden nach Ende des jeweiligen Semesters für bis zu 5 Jahre aufbewahrt, sofern gesetzliche Aufbewahrungsfristen (z. B. für Prüfungsdaten gemäß APSO) dies erfordern.
 
+### Wiedergabeverlauf von Vorlesungsvideos
+
+Artemis speichert Ihre Wiedergabeposition zum Fortsetzen von Vorlesungsvideos. Angesehene Zehn-Sekunden-Abschnitte zählen für Ihren Kompetenzfortschritt. Sie können den Verlauf jederzeit löschen. Die Kursstartseite lädt Vorschaubilder vom Videoanbieter und speichert die ID der zuletzt geöffneten Vorlesungsaufgabe in Ihrem Browser.
+
+Artemis löscht den Verlauf auch, wenn der Kurs zurückgesetzt, die Aufnahme ersetzt oder die Vorlesungseinheit oder Ihr Konto gelöscht wird.
+
 ### Wissenschaftliche Auswertung von Nutzungsverhalten (Science-Endpoint)
 
 **Hinweis: Diese Funktionalität ist derzeit deaktiviert (seit dem 19.02.2026) und wird erst nach Implementierung eines datenschutzkonformen Opt-In-Mechanismus wieder aktiviert.**
